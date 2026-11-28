@@ -585,24 +585,68 @@ async function gh(path, tok, opt = {}) {
   if (!r.ok) throw new Error(r.status === 401 ? 'المفتاح غير صالح أو منتهي' : r.status === 403 || r.status === 404 ? 'المفتاح لا يملك صلاحية gist (أنشئ مفتاحًا جديدًا بصلاحية gist)' : 'خطأ GitHub ' + r.status);
   return r.json();
 }
+const RP = 'mashari3-data', RFN = 'khotati.json';
+function gistT(sy) {
+  const findG = async () => (await gh('/gists?per_page=100', sy.token)).filter(x => x.description === 'khotati-sync' && x.files && x.files[FN]).sort((a, b) => (a.created_at < b.created_at ? -1 : 1))[0];
+  return {
+    async read() {
+      if (!sy.gid) { const g = await findG(); if (g) sy.gid = g.id; }
+      if (!sy.gid) return null;
+      const g = await gh('/gists/' + sy.gid, sy.token); const f = g.files[FN];
+      if (f && f.truncated) f.content = await (await fetch(f.raw_url, { headers: { Authorization: 'Bearer ' + sy.token } })).text();
+      return (f && f.content) || null;
+    },
+    async write(content) {
+      if (!sy.gid) { const g = await gh('/gists', sy.token, { method: 'POST', body: JSON.stringify({ description: 'khotati-sync', public: false, files: { [FN]: { content } } }) }); sy.gid = g.id; const g2 = await findG(); if (g2 && g2.id !== g.id) { sy.gid = g2.id; try { await fetch(GH + '/gists/' + g.id, { method: 'DELETE', headers: { Authorization: 'Bearer ' + sy.token } }); } catch (e) { } SY.again = true; } }
+      else await gh('/gists/' + sy.gid, sy.token, { method: 'PATCH', body: JSON.stringify({ files: { [FN]: { content } } }) });
+    }
+  };
+}
+function repoT(sy) {
+  let sha = null; const H = { Authorization: 'Bearer ' + sy.token, Accept: 'application/vnd.github+json' };
+  const owner = async () => {
+    if (sy.owner) return sy.owner;
+    const r = await fetch(GH + '/user', { headers: H });
+    if (r.status === 401) throw new Error('المفتاح غير صالح أو منتهي');
+    if (!r.ok) throw new Error('خطأ GitHub ' + r.status);
+    sy.owner = (await r.json()).login; return sy.owner;
+  };
+  const url = async () => GH + '/repos/' + await owner() + '/' + RP + '/contents/sync/' + RFN;
+  return {
+    async read() {
+      const u = await url(), m = await fetch(u, { headers: H });
+      if (m.status === 404) { const rr = await fetch(GH + '/repos/' + sy.owner + '/' + RP, { headers: H }); if (!rr.ok) throw Object.assign(new Error('no repo'), { fb: 1 }); sha = null; return null; }
+      if (m.status === 401) throw new Error('المفتاح غير صالح أو منتهي');
+      if (m.status === 403) throw Object.assign(new Error('403'), { fb: 1 });
+      if (!m.ok) throw new Error('خطأ GitHub ' + m.status);
+      const j = await m.json(); sha = j.sha;
+      if (j.content && j.encoding === 'base64') return new TextDecoder().decode(Uint8Array.from(atob(j.content.replace(/\s/g, '')), c => c.charCodeAt(0)));
+      return await (await fetch(u, { headers: { ...H, Accept: 'application/vnd.github.raw+json' } })).text();
+    },
+    async write(content) {
+      const r = await fetch(await url(), { method: 'PUT', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'sync', content: b64(new TextEncoder().encode(content)), ...(sha ? { sha } : {}) }) });
+      if (!r.ok) { if (r.status === 409 || r.status === 422) { SY.again = true; return; } throw new Error(r.status === 403 || r.status === 404 ? 'المفتاح بلا صلاحية كتابة (Contents: Read and write) على ريبو mashari3-data' : 'خطأ GitHub ' + r.status); }
+      const j = await r.json(); sha = j.content && j.content.sha;
+    }
+  };
+}
+async function transport(sy) {
+  if (sy.mode === 'gist') return gistT(sy);
+  const t = repoT(sy); if (sy.mode === 'repo') return t;
+  try { await t.read(); sy.mode = 'repo'; return t; } catch (e) { if (e.fb) { sy.mode = 'gist'; return gistT(sy); } throw e; }
+}
 const SY = { busy: false, again: false, err: '', last: 0 };
 async function syncNow(first) {
   const sy = S.sync; if (!sy || !sy.token) return;
   if (SY.busy) { SY.again = true; return; }
   SY.busy = true; SY.err = '';
   try {
-    const findG = async () => (await gh('/gists?per_page=100', sy.token)).filter(x => x.description === 'khotati-sync' && x.files && x.files[FN]).sort((a, b) => (a.created_at < b.created_at ? -1 : 1))[0];
-    if (!sy.gid) { const g = await findG(); if (g) sy.gid = g.id; }
-    let remote = null;
-    if (sy.gid) {
-      const g = await gh('/gists/' + sy.gid, sy.token); let f = g.files[FN];
-      if (f && f.truncated) f.content = await (await fetch(f.raw_url, { headers: { Authorization: 'Bearer ' + sy.token } })).text();
-      if (f && f.content) remote = await dec(f.content, sy.token);
-    }
+    const T = await transport(sy);
+    let remote = null; const txt0 = await T.read(); if (txt0) remote = await dec(txt0, sy.token);
     if (!S.mt) stamp0(1); else stamp0();
     let rep = { changed: false, reload: false };
     if (remote && remote.items) rep = mergeRemote(remote.items, !!first);
-    const f = flat(), items = {}; let need = !sy.gid;
+    const f = flat(), items = {}; let need = !txt0;
     for (const k of new Set([...Object.keys(S.mt), ...Object.keys((remote && remote.items) || {})])) {
       const t = S.mt[k] || 0, r = remote && remote.items && remote.items[k];
       if (r && r.t >= t) { items[k] = r; continue; }
@@ -610,13 +654,12 @@ async function syncNow(first) {
     }
     if (need) {
       const content = await enc({ v: 1, items }, sy.token);
-      if (!sy.gid) { const g = await gh('/gists', sy.token, { method: 'POST', body: JSON.stringify({ description: 'khotati-sync', public: false, files: { [FN]: { content } } }) }); sy.gid = g.id; const g2 = await findG(); if (g2 && g2.id !== g.id) { sy.gid = g2.id; try { await fetch(GH + '/gists/' + g.id, { method: 'DELETE', headers: { Authorization: 'Bearer ' + sy.token } }); } catch (e) { } SY.again = true; } }
-      else await gh('/gists/' + sy.gid, sy.token, { method: 'PATCH', body: JSON.stringify({ files: { [FN]: { content } } }) });
+      await T.write(content);
     }
     SY.last = Date.now(); persist();
     if (rep.reload) { toast('وصلت خطة جديدة من الجهاز الآخر — جارٍ التحديث'); setTimeout(() => location.reload(), 900); }
     else if (rep.changed) { render(); sched(); }
-  } catch (e) { SY.err = String(e.message || e); }
+  } catch (e) { SY.err = String(e.message || e) + (sy.mode === 'gist' ? ' — الحل: أنشئ مفتاحًا (Fine-grained) بصلاحية Contents: Read and write على ريبو mashari3-data' : ''); }
   SY.busy = false;
   if (SY.again) { SY.again = false; setTimeout(() => syncNow(), 1500); }
 }
