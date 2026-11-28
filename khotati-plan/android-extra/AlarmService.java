@@ -9,6 +9,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.media.AudioAttributes;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.media.MediaPlayer;
 import android.media.RingtoneManager;
 import android.net.Uri;
@@ -29,6 +33,25 @@ public class AlarmService extends Service {
     MediaPlayer mp; Vibrator vib; PowerManager.WakeLock wl;
     Handler h = new Handler(Looper.getMainLooper());
     Runnable auto = new Runnable() { public void run() { stopAll(); } };
+    SensorManager sm; long t0, lastHit; int hits;
+    SensorEventListener shake = new SensorEventListener() {
+        public void onAccuracyChanged(Sensor s, int a) { }
+        public void onSensorChanged(SensorEvent e) {
+            long now = System.currentTimeMillis(); if (now - t0 < 1500) return;
+            double g = Math.sqrt(e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2]) / 9.81;
+            if (g > 2.3) { if (now - lastHit > 1200) hits = 0; if (now - lastHit > 150) hits++; lastHit = now; if (hits >= 3) { hits = 0; stopAll(); } }
+        }
+    };
+    void shakeOn() {
+        try {
+            if (!getSharedPreferences("kh", 0).getBoolean("shake", true)) return;
+            sm = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+            Sensor a = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+            t0 = System.currentTimeMillis(); hits = 0; lastHit = 0;
+            if (a != null) sm.registerListener(shake, a, SensorManager.SENSOR_DELAY_GAME);
+        } catch (Exception e) { }
+    }
+    void shakeOff() { try { if (sm != null) sm.unregisterListener(shake); } catch (Exception e) { } sm = null; }
     int curId; String curTitle = "", curBody = "";
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -46,6 +69,7 @@ public class AlarmService extends Service {
         curBody = in != null && in.getStringExtra("body") != null ? in.getStringExtra("body") : "";
         show();
         play();
+        shakeOff(); shakeOn();
         h.removeCallbacks(auto); h.postDelayed(auto, 60000);
         return START_NOT_STICKY;
     }
@@ -104,6 +128,7 @@ public class AlarmService extends Service {
     }
 
     void stopSound() {
+        shakeOff();
         try { if (mp != null) { mp.stop(); mp.release(); } } catch (Exception e) { }
         mp = null;
         try { if (vib != null) vib.cancel(); } catch (Exception e) { }

@@ -496,6 +496,7 @@ async function sched0(ask) {
     const useAlarm = S.set.alarm !== false;
     const al = useAlarm ? list.filter(x => !x.pre) : [], nn = useAlarm ? list.filter(x => x.pre) : list;
     if (nn.length) await LocalNotifications.schedule({ notifications: nn.map(({ pre, ...x }) => x) });
+    try { await KhAlarm.shake({ on: S.set.shake !== false }); } catch (e) { }
     try { await KhAlarm.set({ alarms: al.map(x => ({ id: x.id, at: x.schedule.at.getTime(), title: x.title, body: x.body })) }); } catch (e) { S.set.err = 'alarm: ' + (e.message || e); }
     S.set.scheduled = list.length; S.set.err = '';
     try { NI.exact = (await LocalNotifications.checkExactNotificationSetting()).exact_alarm; } catch (e) { }
@@ -530,7 +531,7 @@ async function testNotif() {
 }
 
 /* ---------- sync between devices (encrypted secret Gist) ---------- */
-const SYNC_SEC = ['track', 'books', 'series', 'weeks', 'batches', 'ev', 'acts', 'ad', 'work'], SYNC_SET = ['city', 'lat', 'lng', 'pre', 'preT', 'n', 'daily', 'alarm'];
+const SYNC_SEC = ['track', 'books', 'series', 'weeks', 'batches', 'ev', 'acts', 'ad', 'work'], SYNC_SET = ['city', 'lat', 'lng', 'pre', 'preT', 'n', 'daily', 'alarm', 'shake'];
 const hs = x => { let h = 5381; for (let i = 0; i < x.length; i++) h = ((h << 5) + h + x.charCodeAt(i)) | 0; return h + ':' + x.length; };
 function flat() {
   const m = {};
@@ -642,6 +643,7 @@ function openSheet() {
 <button class="big s" id="gps">📡 استخدم موقعي الحالي</button>
 <b>🔔 التنبيهات</b>
 <label class="tg"><input type="checkbox" id="alm"${S.set.alarm !== false ? ' checked' : ''}> 🔔 صوت ألارم يرنّ حتى توقفه (بدل إشعار عادي)</label>
+<label class="tg"><input type="checkbox" id="shk"${S.set.shake !== false ? ' checked' : ''}> 📳 هزّ الموبايل بقوة يوقف الألارم (الجوال فقط)</label>
 ${[['pray', 'مواقيت الصلاة'], ['adhkar', 'الأذكار'], ['tasks', 'مهام الخطة اليومية'], ['log', 'تذكير تسجيل الإنجاز'], ['acts', 'أنشطتي اليومية'], ['ev', 'مواعيد المفكرة']].map(x => `<label class="tg"><input type="checkbox" data-n="${x[0]}"${(x[0] === 'acts' ? N.acts !== false : N[x[0]]) ? ' checked' : ''}> ${x[1]}</label>`).join('')}
 <label class="tg">تنبيه قبل الأذان: <select id="pre"><option value="0">بدون</option><option value="5">5 د</option><option value="10">10 د</option><option value="15">15 د</option><option value="20">20 د</option></select></label>
 <label class="tg">تنبيه قبل كل مهمة ونشاط: <select id="preT"><option value="0">بدون</option><option value="5">5 د</option><option value="10">10 د</option><option value="15">15 د</option><option value="30">30 د</option></select></label>
@@ -670,6 +672,7 @@ ${S.sync ? `<div class="sm">✅ مربوط — أي تغيير يظهر على �
   $('#city').onchange = e => { S.set.city = e.target.value; save(); render(); sched(); };
   $('#pre').onchange = e => { S.set.pre = +e.target.value; save(); sched(); };
   $('#alm').onchange = e => { S.set.alarm = e.target.checked; save(); sched(); };
+  $('#shk').onchange = e => { S.set.shake = e.target.checked; save(); try { KhAlarm.shake({ on: e.target.checked }); } catch (x) { } };
   $('#preT').onchange = e => { S.set.preT = +e.target.value; save(); sched(); };
   $('#tn').onclick = testNotif;
   s.querySelectorAll('[data-n]').forEach(c => c.onchange = () => { S.set.n[c.dataset.n] = c.checked; save(); sched(); });

@@ -37,6 +37,12 @@ public class AlarmPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void shake(PluginCall call) {
+        getContext().getSharedPreferences("kh", 0).edit().putBoolean("shake", call.getBoolean("on", true)).apply();
+        call.resolve();
+    }
+
+    @PluginMethod
     public void test(PluginCall call) {
         Alarms.one(getContext(), 999999, System.currentTimeMillis() + 5000, "🔔 اختبار الألارم", "لو سمعت الصوت فالألارم شغّال");
         call.resolve();
