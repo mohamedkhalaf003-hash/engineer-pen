@@ -61,31 +61,36 @@ export function initRepoSync(h) {
       if (r.ok) { const j = await r.json(); sha = j.sha; const raw = await gh(`/repos/${repo}/contents/data.json`, tok, { headers: { Accept: 'application/vnd.github.raw+json' } }); rem = await raw.json(); }
       else if (r.status !== 404) throw new Error('مشكلة في الوصول للمستودع (' + r.status + ')');
       let changed = rem ? merge(rem) : false;
-      /* الملفات: نزّل الناقص ورفّع اللي مش موجود عند الطرف التاني */
-      const tr = await gh(`/repos/${repo}/git/trees/HEAD?recursive=1`, tok), tree = tr.ok ? (await tr.json()).tree || [] : [];
-      const have = new Set(tree.map(x => x.path));
-      const ids = []; for (const p of h.D.projects) for (const sec of h.secs) for (const f of h.D.files[p.id][sec]) ids.push(f.id);
-      let up = 0, down = 0;
-      for (const id of ids) {
-        const local = await h.kvGet('pjf:' + id);
-        if (local && !have.has('files/' + id)) {
-          const body = JSON.stringify({ message: 'file ' + id, content: b64(new Uint8Array(local)) });
-          const pr = await gh(`/repos/${repo}/contents/files/${id}`, tok, { method: 'PUT', body });
-          if (!pr.ok && pr.status !== 422) throw new Error('فشل رفع ملف (' + pr.status + ')'); up++;
-        } else if (!local && have.has('files/' + id)) {
-          const dr = await gh(`/repos/${repo}/contents/files/${id}`, tok, { headers: { Accept: 'application/vnd.github.raw+json' } });
-          if (dr.ok) { await h.kvSet('pjf:' + id, await dr.arrayBuffer()); down++; changed = true; }
-        }
-      }
+      /* أولًا: اكتب data.json (قايمة المشاريع والملفات) عشان توصل التاني حتى لو رفع ملف كبير فشل */
       const out = clean(h.D), body = JSON.stringify({ message: 'sync', content: b64(new TextEncoder().encode(JSON.stringify(out))), ...(sha ? { sha } : {}) });
       const same = rem && JSON.stringify({ ...clean(rem), t: 0 }) === JSON.stringify({ ...out, t: 0 });
       if (!same) {
         const pr = await gh(`/repos/${repo}/contents/data.json`, tok, { method: 'PUT', body });
-        if (pr.status === 409 || pr.status === 422) { again = true; } else if (!pr.ok) throw new Error('فشل حفظ البيانات (' + pr.status + ')');
+        if (pr.status === 409 || pr.status === 422) { again = true; } else if (!pr.ok) throw new Error(pr.status === 403 || pr.status === 404 ? 'المفتاح مالوش صلاحية كتابة على المستودع (لازم Contents: Read and write) — ' + pr.status : 'فشل حفظ البيانات (' + pr.status + ')');
       }
+      /* بعدين الملفات: نزّل الناقص ورفّع اللي مش موجود. فشل ملف ما بيوقفش الباقي، وفي ميزانية وقت */
+      const tr = await gh(`/repos/${repo}/git/trees/HEAD?recursive=1`, tok), tree = tr.ok ? (await tr.json()).tree || [] : [];
+      const have = new Set(tree.map(x => x.path));
+      const ids = []; for (const p of h.D.projects) for (const sec of h.secs) for (const f of (h.D.files[p.id] || {})[sec] || []) ids.push(f.id);
+      let up = 0, down = 0, fail = 0, left = 0, lastErr = ''; const t0 = Date.now();
+      for (const id of ids) {
+        if (Date.now() - t0 > 45000) { left++; continue; }
+        try {
+          const local = await h.kvGet('pjf:' + id);
+          if (local && !have.has('files/' + id)) {
+            if (local.byteLength > 60e6) { fail++; lastErr = 'ملف أكبر من 60 ميجا مش هيتزامن'; continue; }
+            const pr = await gh(`/repos/${repo}/contents/files/${id}`, tok, { method: 'PUT', body: JSON.stringify({ message: 'file ' + id, content: b64(new Uint8Array(local)) }) });
+            if (!pr.ok && pr.status !== 422) { fail++; lastErr = 'رفع ملف فشل (' + pr.status + ')'; } else up++;
+          } else if (!local && have.has('files/' + id)) {
+            const dr = await gh(`/repos/${repo}/contents/files/${id}`, tok, { headers: { Accept: 'application/vnd.github.raw+json' } });
+            if (dr.ok) { await h.kvSet('pjf:' + id, await dr.arrayBuffer()); down++; changed = true; } else { fail++; lastErr = 'تنزيل ملف فشل (' + dr.status + ')'; }
+          }
+        } catch (e) { fail++; lastErr = String(e.message || e); }
+      }
+      if (left) again = true;
       if (changed) { h.save(true); h.rerender(); h.after && h.after(); }
-      localStorage.rs_last = String(Date.now()); st.ok = true; st.msg = '';
-      if (manual) h.toast(`✔ تمت المزامنة${up || down ? ` (↑${up} ↓${down})` : ''}`);
+      localStorage.rs_last = String(Date.now()); st.ok = !fail; st.msg = fail ? `${fail} ملف ما اتزامنش: ${lastErr}` : (left ? `لسه ${left} ملف في الدور` : '');
+      if (manual) h.toast(fail ? '⚠ ' + st.msg : `✔ تمت المزامنة${up || down ? ` (↑${up} ↓${down})` : ''}${left ? ' — باقي ' + left + ' ملف' : ''}`);
     } catch (e) { st.ok = false; st.msg = e.message; if (manual) h.toast('❌ المزامنة: ' + e.message); }
     finally { busy = false; if (again) { again = false; setTimeout(() => run(false), 1500); } }
   }

@@ -230,6 +230,8 @@ function home() {
   root.querySelector('[data-h=x]').onclick = () => { root.hidden = true; };
   root.querySelectorAll('[data-h=cfg]').forEach(b => b.onclick = settings);
   root.querySelector('[data-h=sync]').onclick = () => RS && RS.run(true).then(() => home());
+  if (RS && hasLink()) { const st = RS.status(); if (!st.ok && st.msg) root.querySelector('.hd').insertAdjacentHTML('afterend', `<div class="sm" style="color:#c0392b;padding:6px 14px">⚠ المزامنة: ${esc(st.msg)}</div>`); }
+  else if (RS && !hasLink()) root.querySelector('.hd').insertAdjacentHTML('afterend', `<div class="sm" style="color:#c0392b;padding:6px 14px">⚠ الجهاز ده مش مربوط — افتح ⚙ واربطه بنفس المفتاح والمستودع</div>`);
   const rb = root.querySelector('[data-h=rootf]'); if (rb) rb.onclick = async () => { const cur0 = await DT.getRoot(); const r = await modal(`<h3 style="margin:0 0 8px">📁 الفولدر الرئيسي</h3><div class="sm">${cur0 ? esc(cur0) : 'لسه ما اخترتش'}<br>كل مشروع بيتعمله فولدر جواه بنفس اسمه (مراجع / مدخلات / مخرجات). تقدر تربط أي مشروع بفولدر تاني من جوّه المشروع.</div><button class="g" data-x="pick">اختيار / تغيير الفولدر</button><button data-x="">إغلاق</button>`); if (r === 'pick') await pickRootFlow(); home(); };
   root.querySelector('[data-h=stamps]').onclick = stampsScreen;
 }
