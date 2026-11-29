@@ -37,9 +37,9 @@ public class AlarmService extends Service {
     SensorEventListener shake = new SensorEventListener() {
         public void onAccuracyChanged(Sensor s, int a) { }
         public void onSensorChanged(SensorEvent e) {
-            long now = System.currentTimeMillis(); if (now - t0 < 1500) return;
+            long now = System.currentTimeMillis(); if (now - t0 < 500) return;
             double g = Math.sqrt(e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2]) / 9.81;
-            if (g > 2.3) { if (now - lastHit > 1200) hits = 0; if (now - lastHit > 150) hits++; lastHit = now; if (hits >= 3) { hits = 0; stopAll(); } }
+            if (g > 1.8) { if (now - lastHit > 1200) hits = 0; if (now - lastHit > 150) hits++; lastHit = now; if (hits >= 2) { hits = 0; stopAll(); } }
         }
     };
     void shakeOn() {
@@ -70,7 +70,7 @@ public class AlarmService extends Service {
         show();
         play();
         shakeOff(); shakeOn();
-        h.removeCallbacks(auto); h.postDelayed(auto, 60000);
+        h.removeCallbacks(auto); h.postDelayed(auto, 5000);
         return START_NOT_STICKY;
     }
 
@@ -111,7 +111,7 @@ public class AlarmService extends Service {
         stopSound();
         try {
             PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
-            wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "khotati:alarm"); wl.acquire(70000);
+            wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "khotati:alarm"); wl.acquire(10000);
         } catch (Exception e) { }
         try {
             Uri u = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);

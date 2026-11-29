@@ -427,23 +427,23 @@ async function exportPdf(p) {
   for (const [pg, cv, a, w, h] of imgs) { if (cv.png) { if (!cv.png) continue; const im = await doc.embedPng(await (await fetch(cv.png)).arrayBuffer()); pg.drawImage(im, { x: a.x, y: a.y, width: w, height: h }); continue; } const im = await doc.embedPng(await new Promise(r => cv.toBlob(b => b.arrayBuffer().then(r), 'image/png'))); pg.drawImage(im, { x: a.x - 4 / 3, y: a.y - 4 / 3, width: w, height: h }); }
   return await doc.save();
 }
-async function deliver(out, base, share) {
+async function deliver(out, base, share, ext = 'pdf') {
   if (Capacitor.isNativePlatform()) {
     let b64 = ''; const CH = 0x8000;
     for (let i = 0; i < out.length; i += CH) b64 += String.fromCharCode.apply(null, out.subarray(i, i + CH));
     b64 = btoa(b64);
     try {
       if (share) throw new Error('share');
-      await Filesystem.writeFile({ path: (REVIEW ? 'MashariReview/' : 'EngineerPen/') + base + '.pdf', data: b64, directory: Directory.Documents, recursive: true });
-      toast('✅ تم الحفظ في: الملفات ← Documents ← ' + (REVIEW ? 'MashariReview' : 'EngineerPen') + '\n' + base + '.pdf');
+      await Filesystem.writeFile({ path: (REVIEW ? 'MashariReview/' : 'EngineerPen/') + base + '.' + ext, data: b64, directory: Directory.Documents, recursive: true });
+      toast('✅ تم الحفظ في: الملفات ← Documents ← ' + (REVIEW ? 'MashariReview' : 'EngineerPen') + '\n' + base + '.' + ext);
     } catch (e) {
-      const r = await Filesystem.writeFile({ path: base + '.pdf', data: b64, directory: Directory.Cache });
-      await Share.share({ title: base + '.pdf', files: [r.uri], dialogTitle: 'حفظ أو مشاركة PDF' });
+      const r = await Filesystem.writeFile({ path: base + '.' + ext, data: b64, directory: Directory.Cache });
+      await Share.share({ title: base + '.' + ext, files: [r.uri], dialogTitle: 'فتح أو مشاركة الملف' });
     }
   } else {
-    const blob = new Blob([out], { type: 'application/pdf' }), a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = base + '.pdf'; document.body.appendChild(a); a.click(); a.remove();
-    toast('تم الحفظ في التنزيلات: ' + base + '.pdf');
+    const blob = new Blob([out], { type: ext === 'pdf' ? 'application/pdf' : 'application/octet-stream' }), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = base + '.' + ext; document.body.appendChild(a); a.click(); a.remove();
+    toast('تم الحفظ في التنزيلات: ' + base + '.' + ext);
   }
 }
 async function savePane(share) {

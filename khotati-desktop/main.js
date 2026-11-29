@@ -52,7 +52,7 @@ function alarm(title, body) {
     fs.writeFileSync(f, ALARM_HTML.replace('__T__', () => js(title)).replace('__B__', () => js(body)));
     alarmWin.loadFile(f);
     alarmWin.on('closed', () => { alarmWin = null; clearTimeout(alarmTimer); });
-    alarmTimer = setTimeout(closeAlarm, 90000);
+    alarmTimer = setTimeout(closeAlarm, 5000);
   } catch (e) { }
 }
 ipcMain.on('a:act', (e, a) => { const c = alarmCur; closeAlarm(); if (a === 'snooze' && c) setTimeout(() => alarm(c.title, c.body), 5 * 60000); });

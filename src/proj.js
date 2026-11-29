@@ -62,6 +62,11 @@ async function load() {
   else { GROUPS.forEach(([g]) => SEED[g].forEach((n, i) => D.projects.push({ id: 's_' + g + i, name: n, group: g }))); await save(); }
   D.gone = D.gone || {}; D.projects.forEach(p => { const F = D.files[p.id] = D.files[p.id] || {}; SECS.forEach(k => { F[k] = F[k] || []; }); });
   mirrored = new Set((await api.kvGet('pj:mir')) || []);
+  /* تحديث لمرة واحدة (مراجعة مشاريع بس): مسح كل الملفات المرفوعة وإبقاء أسماء المشاريع */
+  if (REVIEW && !(await api.kvGet('pj:wipe2'))) {
+    for (const p of D.projects) for (const k of SECS) { for (const f of D.files[p.id][k]) { await api.kvSet('pjf:' + f.id, null); bury(f.id); } D.files[p.id][k] = []; }
+    mirrored = new Set(); await api.kvSet('pj:mir', []); await api.kvSet('pj:wipe2', 1); await api.kvSet('pj:data', D);
+  }
 }
 const isPdf = f => /pdf/i.test(f.type || '') || /\.pdf$/i.test(f.name);
 const sizeTxt = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
@@ -244,7 +249,7 @@ function project(pid, sec) {
   ${DT ? '<div class="rw" id="pjfold"><span>📁 <small id="pjpath">…</small></span><button data-h="fopen">فتح</button><button data-h="fpick" class="g">📁 اختيار فولدر المشروع</button><button data-h="fscan">🔄</button></div>' : ''}
   <button class="g" data-up="1" style="width:100%;margin-bottom:10px">＋ رفع ملفات</button>
   ${L.length ? L.map(f => `<div class="rw"><span>${isPdf(f) ? '📄' : /\.(dxf|dwg)$/i.test(f.name) ? '📐' : /image/.test(f.type) ? '🖼' : /sheet|excel|csv|xls/i.test(f.type + f.name) ? '📊' : '📝'} ${esc(f.name)}<br><small>${sizeTxt(f.size)} • ${new Date(f.t).toLocaleDateString('ar-SA')}</small></span>
-   ${isPdf(f) ? `<button data-o="${f.id}">فتح</button>` : `<button data-dl="${f.id}">⬇</button>`}${['in', 'mat', 'drw'].includes(cur.sec) && isPdf(f) ? `<button class="b" data-rv="${f.id}">🤖 راجع</button>` : ''}${cur.sec === 'drw' && /\.dxf$/i.test(f.name) ? `<button class="b" data-dr="${f.id}">🤖 راجع المخطط</button>` : ''}${(cur.sec === 'out' || cur.sec === 'rep') && isPdf(f) ? `<button data-sh="${f.id}">📤</button>` : ''}<button class="r" data-d="${f.id}">🗑</button></div>`).join('') : '<div class="sm">لا يوجد ملفات بعد.</div>'}</div>
+   ${isPdf(f) ? `<button data-o="${f.id}">فتح</button>` : `<button data-sh="${f.id}">📤 فتح</button>`}${['in', 'mat', 'drw'].includes(cur.sec) && isPdf(f) ? `<button class="b" data-rv="${f.id}">🤖 راجع</button>` : ''}${cur.sec === 'drw' && /\.dxf$/i.test(f.name) ? `<button class="b" data-dr="${f.id}">🤖 راجع المخطط</button>` : ''}${(cur.sec === 'out' || cur.sec === 'rep') && isPdf(f) ? `<button data-sh="${f.id}">📤</button>` : ''}<button class="r" data-d="${f.id}">🗑</button></div>`).join('') : '<div class="sm">لا يوجد ملفات بعد.</div>'}</div>
   <input type="file" id="pjup" multiple hidden>`;
   root.querySelector('[data-h=back]').onclick = home;
   if (DT) {
@@ -256,7 +261,7 @@ function project(pid, sec) {
   root.querySelector('[data-h=ren]').onclick = async () => { const r = await modal(`<label>اسم المشروع</label><input name="n" type="text" value="${esc(p.name)}"><button class="g" data-ok>حفظ</button><button data-x="">إلغاء</button>`); if (r && r.n.trim()) { p.name = r.n.trim(); p.t = Date.now(); await save(); project(pid); } };
   root.querySelector('[data-h=del]').onclick = async () => { if (confirm('حذف المشروع «' + p.name + '» وكل ملفاته؟')) { for (const k of SECS) for (const f of D.files[pid][k]) api.kvSet('pjf:' + f.id, null); bury(pid); for (const k of SECS) D.files[pid][k].forEach(f => bury(f.id)); D.projects = D.projects.filter(x => x.id !== pid); delete D.files[pid]; await save(); home(); } };
   root.querySelectorAll('[data-s]').forEach(b => b.onclick = () => project(pid, b.dataset.s));
-  const up = root.querySelector('#pjup'); up.accept = cur.sec === 'ref' ? '.pdf,.txt,.md,.png,.jpg,.jpeg,.csv,.xlsx,.xls' : (cur.sec === 'ipc' || cur.sec === 'boq') ? '.pdf,.xlsx,.xls,.csv' : cur.sec === 'drw' ? '.pdf,.dxf,.dwg' : cur.sec === 'mat' ? '.pdf,.png,.jpg,.jpeg,.xlsx,.xls' : 'application/pdf';
+  const up = root.querySelector('#pjup'); up.accept = '';
   root.querySelector('[data-up]').onclick = () => up.click();
   up.onchange = async () => { api.toast('جارٍ الرفع…'); for (const f of up.files) await addFile(pid, cur.sec, f); await save(); project(pid); api.toast('تم الرفع ✔'); };
   root.querySelectorAll('[data-o]').forEach(b => b.onclick = () => openFile(pid, b.dataset.o));
@@ -264,7 +269,7 @@ function project(pid, sec) {
   root.querySelectorAll('[data-dr]').forEach(b => b.onclick = () => reportFlow(pid, { kind: 'drawing', focus: L.find(x => x.id === b.dataset.dr).name }));
   root.querySelectorAll('[data-dl]').forEach(b => b.onclick = async () => { const f = L.find(x => x.id === b.dataset.dl), u = URL.createObjectURL(new Blob([await api.kvGet('pjf:' + f.id)])), a = document.createElement('a'); a.href = u; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); });
   root.querySelectorAll('[data-rv]').forEach(b => b.onclick = () => reviewFlow(pid, b.dataset.rv));
-  root.querySelectorAll('[data-sh]').forEach(b => b.onclick = async () => { const f = L.find(x => x.id === b.dataset.sh); api.deliver(new Uint8Array(await api.kvGet('pjf:' + f.id)), f.name.replace(/\.pdf$/i, ''), true); });
+  root.querySelectorAll('[data-sh]').forEach(b => b.onclick = async () => { const f = L.find(x => x.id === b.dataset.sh); const mm = f.name.match(/\.([^.\/]+)$/), ext = isPdf(f) ? 'pdf' : (mm ? mm[1].toLowerCase() : 'bin'); api.deliver(new Uint8Array(await api.kvGet('pjf:' + f.id)), f.name.replace(/\.[^.\/]+$/, ''), true, ext); });
   root.querySelectorAll('[data-d]').forEach(b => b.onclick = async () => { const i = L.findIndex(x => x.id === b.dataset.d); if (confirm('حذف «' + L[i].name + '»؟')) { api.kvSet('pjf:' + L[i].id, null); bury(L[i].id); L.splice(i, 1); await save(); project(pid); } });
 }
 async function openFile(pid, fid) {
