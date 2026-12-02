@@ -63,9 +63,9 @@ async function load() {
   D.gone = D.gone || {}; D.projects.forEach(p => { const F = D.files[p.id] = D.files[p.id] || {}; SECS.forEach(k => { F[k] = F[k] || []; }); });
   mirrored = new Set((await api.kvGet('pj:mir')) || []);
   /* تحديث لمرة واحدة (مراجعة مشاريع بس): مسح كل الملفات المرفوعة وإبقاء أسماء المشاريع */
-  if (REVIEW && !(await api.kvGet('pj:wipe2'))) {
+  if (REVIEW && !(await api.kvGet('pj:wipe3'))) {
     for (const p of D.projects) for (const k of SECS) { for (const f of D.files[p.id][k]) { await api.kvSet('pjf:' + f.id, null); bury(f.id); } D.files[p.id][k] = []; }
-    mirrored = new Set(); await api.kvSet('pj:mir', []); await api.kvSet('pj:wipe2', 1); await api.kvSet('pj:data', D);
+    mirrored = new Set(); await api.kvSet('pj:mir', []); await api.kvSet('pj:wipe3', 1); await api.kvSet('pj:data', D);
   }
 }
 const isPdf = f => /pdf/i.test(f.type || '') || /\.pdf$/i.test(f.name);
@@ -156,7 +156,41 @@ html.native #pj{padding-top:max(env(safe-area-inset-top),40px);padding-bottom:ma
 #pjm button{background:#e2e8f0;color:#0f172a}#pjm button.g{background:#0f766e;color:#fff}
 #pjm label{color:#475569}
 #pjm select,#pjm textarea,#pjm input{background:#fff;color:#0f172a;border-color:#cbd5e1}
-#pjm .sm{color:#64748b}`;
+#pjm .sm{color:#64748b}
+/* ===== تصميم جديد: «ورق الرسم» ===== */
+#pj{background:#f6f3ec;color:#1b2430;font-family:"Segoe UI",Tahoma,system-ui,sans-serif}
+#pj .hd{background:linear-gradient(135deg,#14213d,#1f3a68);color:#fff;border:0;padding:14px 14px 16px;border-radius:0 0 22px 22px;box-shadow:0 6px 18px #14213d33;position:relative;z-index:2}
+#pj .hd h2{font-size:20px;letter-spacing:.2px}
+#pj .hd button{background:#ffffff1f;color:#fff;border-radius:14px;padding:9px 12px;font-size:14px}
+#pj .hd button.b{background:#f59e0b;color:#1b1204}
+#pj .hd button.r{background:#e11d4888}
+#pj .hero{display:flex;gap:10px;margin:-10px 14px 0;padding-top:20px;position:relative;z-index:1}
+#pj .hero div{flex:1;background:#fff;border-radius:16px;padding:10px 12px;display:flex;align-items:baseline;gap:8px;box-shadow:0 2px 8px #1b24300f;border:1px solid #e8e2d4}
+#pj .hero b{font-size:24px;color:#1f3a68}#pj .hero span{color:#7a8294;font-size:13px}
+#pj .bd{padding:14px}
+#pj h3{display:flex;align-items:center;gap:8px;margin:20px 2px 10px;font-size:15px;color:#1b2430}
+#pj h3::before{content:"";width:6px;height:18px;border-radius:4px;background:#f59e0b}
+#pj h3.g-buildings::before{background:#3b82f6}#pj h3.g-private::before{background:#14b8a6}
+#pj .gr{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+#pj .pt>button{background:#fff;border:1px solid #e8e2d4;box-shadow:0 2px 8px #1b24300d;border-radius:18px;padding:12px 12px!important;display:flex;align-items:center;gap:10px;text-align:right;color:#1b2430}
+#pj .pt .bg{width:38px;height:38px;border-radius:12px;background:#fef3c7;color:#b45309;display:grid;place-items:center;font-size:17px;flex:none}
+#pj .gr.g-buildings .pt .bg{background:#dbeafe;color:#1d4ed8}#pj .gr.g-private .pt .bg{background:#ccfbf1;color:#0f766e}
+#pj .pt .nm{display:flex;flex-direction:column;min-width:0;font-size:15px;line-height:1.35}
+#pj .pt .nm small{color:#8a91a1;font-size:11px;font-weight:600}
+#pj .pf{top:8px!important;left:8px!important;background:#f6f3ec;border-radius:8px;padding:2px 5px!important}
+#pj .gr>button.g{background:transparent;border:2px dashed #cfc7b4;color:#7a6f55;border-radius:18px;box-shadow:none}
+#pj .tb{flex-wrap:nowrap;overflow-x:auto;gap:8px;padding-bottom:6px;scrollbar-width:none}
+#pj .tb button{flex:0 0 auto;border-radius:999px;background:#fff;border:1px solid #e8e2d4;padding:9px 14px;font-size:13px;color:#4b5563;white-space:nowrap}
+#pj .tb button.on{background:#14213d;color:#fff;border-color:#14213d}
+#pj .rw{background:#fff;border:1px solid #e8e2d4;border-radius:16px;border-right:5px solid #f59e0b;padding:10px 12px;box-shadow:0 1px 6px #1b24300a}
+#pj .rw button{border-radius:12px;background:#f1ede3}
+#pj .rw button.b{background:#1f3a68;color:#fff}#pj .rw button.r{background:#fde2e7;color:#be123c}
+#pj button.g{background:#0f766e}
+#pj>.bd>button,#pj .bd>button.b,#pj .bd>button.g{border-radius:16px;padding:14px;font-size:16px;box-shadow:0 4px 12px #14213d22}
+#pj input[type=text],#pj input[type=password],#pj textarea,#pj select{border-radius:14px;border-color:#ddd5c3;background:#fffdf8}
+#pjm .bx{border-radius:22px;background:#fffdf8;border-color:#e8e2d4}
+#pjm button.g{background:#0f766e}
+`;
   document.head.appendChild(st);
 }
 function modal(html) {
@@ -228,7 +262,7 @@ const SEC = { ref: '📚 المراجع والعقد', in: '📥 المدخلا�
 const SEC_HELP = { ref: 'العقد والمواصفات والمخططات المعتمدة والكود — الذكاء بيراجع وبيكتب التقارير على أساسها.', in: 'تقارير ومخططات المقاول اللي عاوز تراجعها.', out: 'الملفات المراجَعة والمعدّلة (بتتحفظ هنا تلقائي).', ipc: 'المستخلصات الشهرية والنهائية (PDF أو Excel).', boq: 'جداول الكميات (BOQ) — PDF أو Excel.', drw: 'المخططات: PDF أو AutoCAD. الأفضل DXF لأن البرنامج يقدر يقراه ويستخرج منه الطبقات والبلوكات والنصوص والأطوال (DWG بيتخزن بس ومش مقروء، صدّره DXF).', mat: 'طلبات اعتماد المواد (Material Submittals) ومواصفاتها وكتالوجاتها — اضغط 🤖 راجع علشان يتراجع على المواصفات والكميات والمخططات.', rep: 'التقارير اللي بيولّدها البرنامج، وأي تقرير تحط فيه بنفسك.' };
 function home() {
   cur.pid = null;
-  root.innerHTML = `<div class="hd"><h2>🗂 مراجعة المشاريع</h2><button data-h="sync" title="مزامنة">🔄</button>${DT ? '<button data-h="rootf" title="الفولدر الرئيسي">📁</button>' : ''}<button data-h="stamps">🖋 أختام</button><button data-h="cfg">⚙</button>${REVIEW ? '<button class="b" data-h="x">📄 المحرر</button>' : '<button class="r" data-h="x">✕</button>'}</div><div class="bd">${!hasLink() ? '<div class="rw" style="background:#fff7e0;border-color:#f0c040;color:#5b4300"><span>⚠ الجهاز مش مربوط — اربطه علشان المشاريع تظهر على الجوال واللابتوب</span><button class="g" data-h="cfg">اربط</button></div>' : ''}${GROUPS.map(([g, n]) => `<h3>${n}</h3><div class="gr">${D.projects.filter(p => p.group === g).map(p => `<div class="pt"><button data-p="${p.id}">${esc(p.name)}</button>${DT ? `<i class="pf" data-pf="${p.id}" title="اختيار فولدر المشروع">📁</i>` : ''}</div>`).join('')}<button class="g" data-add="${g}">＋ مشروع</button></div>`).join('')}</div>`;
+  root.innerHTML = `<div class="hd"><h2>${REVIEW ? 'مراجعة المشاريع' : '🗂 مراجعة المشاريع'}</h2><button data-h="sync" title="مزامنة">🔄</button>${DT ? '<button data-h="rootf" title="الفولدر الرئيسي">📁</button>' : ''}<button data-h="stamps">🖋 أختام</button><button data-h="cfg">⚙</button>${REVIEW ? '<button class="b" data-h="x">📄 المحرر</button>' : '<button class="r" data-h="x">✕</button>'}</div>${REVIEW ? `<div class="hero"><div><b>${D.projects.length}</b><span>مشروع</span></div><div><b>${D.projects.reduce((a, p) => a + SECS.reduce((x, k) => x + D.files[p.id][k].length, 0), 0)}</b><span>ملف</span></div></div>` : ''}<div class="bd">${!hasLink() ? '<div class="rw" style="background:#fff7e0;border-color:#f0c040;color:#5b4300"><span>⚠ الجهاز مش مربوط — اربطه علشان المشاريع تظهر على الجوال واللابتوب</span><button class="g" data-h="cfg">اربط</button></div>' : ''}${GROUPS.map(([g, n]) => `<h3 class="g-${g}">${n}</h3><div class="gr g-${g}">${D.projects.filter(p => p.group === g).map(p => `<div class="pt"><button data-p="${p.id}">${REVIEW ? `<b class="bg">${esc([...p.name][0] || '•')}</b><span class="nm">${esc(p.name)}<small>${SECS.reduce((a, k) => a + D.files[p.id][k].length, 0)} ملف</small></span>` : esc(p.name)}</button>${DT ? `<i class="pf" data-pf="${p.id}" title="اختيار فولدر المشروع">📁</i>` : ''}</div>`).join('')}<button class="g" data-add="${g}">＋ مشروع</button></div>`).join('')}</div>`;
   root.querySelectorAll('[data-p]').forEach(b => b.onclick = () => project(b.dataset.p));
   root.querySelectorAll('[data-pf]').forEach(b => { DT.folder(b.dataset.pf, pname(b.dataset.pf)).then(f => { if (f) b.classList.add('on'); }); b.onclick = async e => { e.stopPropagation(); const pid = b.dataset.pf, r = await DT.pickFolder(pid, pname(pid)); if (r) { SECS.forEach(k => D.files[pid][k].forEach(f => mirrored.delete(f.id))); await folderSync(); api.toast('📁 اتربط: ' + r); home(); } }; });
   root.querySelectorAll('[data-add]').forEach(b => b.onclick = async () => { const r = await modal(`<label>اسم المشروع</label><input name="n" type="text"><button class="g" data-ok>إضافة</button><button data-x="">إلغاء</button>`); if (r && r.n.trim()) { const p = { id: uid(), name: r.n.trim(), group: b.dataset.add, t: Date.now() }; D.projects.push(p); D.files[p.id] = Object.fromEntries(SECS.map(k => [k, []])); await save(); home(); } });
@@ -236,7 +270,6 @@ function home() {
   root.querySelectorAll('[data-h=cfg]').forEach(b => b.onclick = settings);
   root.querySelector('[data-h=sync]').onclick = () => RS && RS.run(true).then(() => home());
   if (RS && hasLink()) { const st = RS.status(); if (!st.ok && st.msg) root.querySelector('.hd').insertAdjacentHTML('afterend', `<div class="sm" style="color:#c0392b;padding:6px 14px">⚠ المزامنة: ${esc(st.msg)}</div>`); }
-  else if (RS && !hasLink()) root.querySelector('.hd').insertAdjacentHTML('afterend', `<div class="sm" style="color:#c0392b;padding:6px 14px">⚠ الجهاز ده مش مربوط — افتح ⚙ واربطه بنفس المفتاح والمستودع</div>`);
   const rb = root.querySelector('[data-h=rootf]'); if (rb) rb.onclick = async () => { const cur0 = await DT.getRoot(); const r = await modal(`<h3 style="margin:0 0 8px">📁 الفولدر الرئيسي</h3><div class="sm">${cur0 ? esc(cur0) : 'لسه ما اخترتش'}<br>كل مشروع بيتعمله فولدر جواه بنفس اسمه (مراجع / مدخلات / مخرجات). تقدر تربط أي مشروع بفولدر تاني من جوّه المشروع.</div><button class="g" data-x="pick">اختيار / تغيير الفولدر</button><button data-x="">إغلاق</button>`); if (r === 'pick') await pickRootFlow(); home(); };
   root.querySelector('[data-h=stamps]').onclick = stampsScreen;
 }
