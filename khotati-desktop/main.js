@@ -41,7 +41,7 @@ const A=new (window.AudioContext||window.webkitAudioContext)();function beep(f,t
 function round(){const n=A.currentTime+0.05;for(let i=0;i<4;i++){beep(i%2?988:1318,n+i*0.22,0.16)}}
 A.resume();round();setInterval(()=>{A.resume();round()},1500);
 </script>`;
-let alarmWin = null, alarmCur = null, alarmTimer = null;
+let alarmWin = null, alarmCur = null, alarmTimer = null, alarmDur = 5;
 function closeAlarm() { clearTimeout(alarmTimer); try { if (alarmWin && !alarmWin.isDestroyed()) alarmWin.destroy(); } catch (e) { } alarmWin = null; }
 function alarm(title, body) {
   closeAlarm(); alarmCur = { title, body };
@@ -52,7 +52,7 @@ function alarm(title, body) {
     fs.writeFileSync(f, ALARM_HTML.replace('__T__', () => js(title)).replace('__B__', () => js(body)));
     alarmWin.loadFile(f);
     alarmWin.on('closed', () => { alarmWin = null; clearTimeout(alarmTimer); });
-    alarmTimer = setTimeout(closeAlarm, 5000);
+    alarmTimer = setTimeout(closeAlarm, alarmDur * 1000);
   } catch (e) { }
 }
 ipcMain.on('a:act', (e, a) => { const c = alarmCur; closeAlarm(); if (a === 'snooze' && c) setTimeout(() => alarm(c.title, c.body), 5 * 60000); });
@@ -71,5 +71,6 @@ function tick() {
 }
 ipcMain.on('k:list', (e, l) => { list = Array.isArray(l) ? l.filter(x => x && Number.isFinite(x.at)) : []; });
 ipcMain.on('k:alarm', (e, v) => { alarmOn = v !== false; });
+ipcMain.on('k:dur', (e, v) => { alarmDur = Math.max(1, Math.min(120, +v || 5)); });
 ipcMain.handle('k:test', (e, t, b) => { const ok = Notification.isSupported(); if (ok) notify(t, b, false); return ok; });
 app.whenReady().then(() => { loadFired(); setInterval(tick, 10000); });

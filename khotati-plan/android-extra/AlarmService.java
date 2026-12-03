@@ -70,7 +70,7 @@ public class AlarmService extends Service {
         show();
         play();
         shakeOff(); shakeOn();
-        h.removeCallbacks(auto); h.postDelayed(auto, 5000);
+        h.removeCallbacks(auto); h.postDelayed(auto, dur() * 1000L);
         return START_NOT_STICKY;
     }
 
@@ -107,18 +107,31 @@ public class AlarmService extends Service {
         } catch (Exception e) { try { nm.notify(NID, n); } catch (Exception e2) { } }
     }
 
+    int dur() { int d = getSharedPreferences("kh", 0).getInt("dur", 5); return d < 1 ? 1 : Math.min(d, 120); }
+
     void play() {
         stopSound();
         try {
             PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
-            wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "khotati:alarm"); wl.acquire(10000);
+            wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "khotati:alarm"); wl.acquire(dur() * 1000L + 5000);
         } catch (Exception e) { }
         try {
-            Uri u = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-            if (u == null) u = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-            mp = new MediaPlayer();
-            mp.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
-            mp.setDataSource(this, u); mp.setLooping(true); mp.prepare(); mp.start();
+            String sv = getSharedPreferences("kh", 0).getString("snd", "");
+            Uri u = null;
+            if (sv != null && sv.length() > 0) {
+                try {
+                    MediaPlayer t = new MediaPlayer();
+                    t.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+                    t.setDataSource(this, Uri.parse(sv)); t.setLooping(true); t.prepare(); t.start(); mp = t; u = Uri.parse(sv);
+                } catch (Exception e) { mp = null; u = null; }
+            }
+            if (mp == null) {
+                u = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+                if (u == null) u = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+                mp = new MediaPlayer();
+                mp.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+                mp.setDataSource(this, u); mp.setLooping(true); mp.prepare(); mp.start();
+            }
         } catch (Exception e) { }
         try {
             vib = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);

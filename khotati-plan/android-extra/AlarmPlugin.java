@@ -4,7 +4,11 @@ import android.app.AlarmManager;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
+import android.app.Activity;
+import android.media.RingtoneManager;
 import android.net.Uri;
+import androidx.activity.result.ActivityResult;
+import com.getcapacitor.annotation.ActivityCallback;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
@@ -78,5 +82,58 @@ public class AlarmPlugin extends Plugin {
     public void fullscreen(PluginCall call) {
         if (Build.VERSION.SDK_INT >= 34) open(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getContext().getPackageName())), call);
         else call.resolve();
+    }
+
+    @PluginMethod
+    public void config(PluginCall call) {
+        android.content.SharedPreferences.Editor e = getContext().getSharedPreferences("kh", 0).edit();
+        e.putString("snd", call.getString("uri", "")); e.putInt("dur", call.getInt("dur", 5)); e.apply();
+        call.resolve();
+    }
+
+    private String nameOf(Uri u) {
+        try { return RingtoneManager.getRingtone(getContext(), u).getTitle(getContext()); } catch (Exception e) { return "نغمة مخصّصة"; }
+    }
+
+    @PluginMethod
+    public void pick(PluginCall call) {
+        Intent i = new Intent(RingtoneManager.ACTION_RINGTONE_PICKER);
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALL);
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false);
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false);
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "اختر نغمة التنبيه");
+        String cur = getContext().getSharedPreferences("kh", 0).getString("snd", "");
+        if (cur != null && cur.length() > 0) i.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(cur));
+        try { startActivityForResult(call, i, "picked"); } catch (Exception e) { call.reject("no-picker"); }
+    }
+
+    @ActivityCallback
+    private void picked(PluginCall call, ActivityResult r) {
+        if (call == null) return;
+        if (r.getResultCode() != Activity.RESULT_OK || r.getData() == null) { call.reject("cancelled"); return; }
+        Uri u = r.getData().getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI);
+        if (u == null) { call.reject("cancelled"); return; }
+        JSObject o = new JSObject(); o.put("uri", u.toString()); o.put("name", nameOf(u)); call.resolve(o);
+    }
+
+    @PluginMethod
+    public void pickFile(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("audio/*");
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try { startActivityForResult(call, i, "pickedFile"); } catch (Exception e) { call.reject("no-picker"); }
+    }
+
+    @ActivityCallback
+    private void pickedFile(PluginCall call, ActivityResult r) {
+        if (call == null) return;
+        if (r.getResultCode() != Activity.RESULT_OK || r.getData() == null || r.getData().getData() == null) { call.reject("cancelled"); return; }
+        Uri u = r.getData().getData();
+        try { getContext().getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception e) { }
+        String n = "ملف صوتي";
+        try (android.database.Cursor c = getContext().getContentResolver().query(u, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) n = c.getString(0);
+        } catch (Exception e) { }
+        JSObject o = new JSObject(); o.put("uri", u.toString()); o.put("name", n); call.resolve(o);
     }
 }

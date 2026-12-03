@@ -601,7 +601,7 @@ function webTick() {
 }
 async function sched0(ask) {
   if (DESK()) {
-    try { const l = buildList(600000).map(n => ({ id: n.id, title: n.title, body: n.body, pre: n.pre, at: n.schedule.at.getTime() })); DESK().setList(l); try { DESK().setAlarm(S.set.alarm !== false); } catch (e) { } NI.perm = 'granted'; S.set.scheduled = l.length; S.set.err = ''; } catch (e) { NI.perm = 'error'; S.set.err = String(e.message || e); }
+    try { const l = buildList(600000).map(n => ({ id: n.id, title: n.title, body: n.body, pre: n.pre, at: n.schedule.at.getTime() })); DESK().setList(l); try { DESK().setAlarm(S.set.alarm !== false); DESK().setDur && DESK().setDur(S.set.adur || 5); } catch (e) { } NI.perm = 'granted'; S.set.scheduled = l.length; S.set.err = ''; } catch (e) { NI.perm = 'error'; S.set.err = String(e.message || e); }
     save(); return;
   }
   if (!Capacitor.isNativePlatform()) {
@@ -620,6 +620,7 @@ async function sched0(ask) {
     const al = useAlarm ? list.filter(x => !x.pre) : [], nn = useAlarm ? list.filter(x => x.pre) : list;
     if (nn.length) await LocalNotifications.schedule({ notifications: nn.map(({ pre, ...x }) => x) });
     try { await KhAlarm.shake({ on: S.set.shake !== false }); } catch (e) { }
+    try { await KhAlarm.config({ uri: S.set.snd || '', dur: S.set.adur || 5 }); } catch (e) { }
     try { await KhAlarm.set({ alarms: al.map(x => ({ id: x.id, at: x.schedule.at.getTime(), title: x.title, body: x.body })) }); } catch (e) { S.set.err = 'alarm: ' + (e.message || e); }
     S.set.scheduled = list.length; S.set.err = '';
     try { NI.exact = (await LocalNotifications.checkExactNotificationSetting()).exact_alarm; } catch (e) { }
@@ -810,6 +811,11 @@ function openSheet() {
 <b>👤 اسم صاحب الخطة</b>
 <input id="who" type="text" maxlength="24" placeholder="مثلاً: محمد" value="${esc(S.set.who || '')}">
 <details class="tmed"><summary><b>⏱ أوقات جدول اليوم</b></summary><div class="sm">عدّل وقت البداية والنهاية لأي مهمة (تتغير الإشعارات تلقائيًا)</div>${ITEMS.map(it => { const r = daySched(new Date()).find(x => x.k === it.k), v = (S.set.times || {})[it.k] || (r ? [fromM(r.from), fromM(r.to)] : ['', '']); return `<div class="tmr"><span>${it.ic} ${it.t}</span><input type="time" data-tm="${it.k}" data-i="0" value="${v[0]}"><input type="time" data-tm="${it.k}" data-i="1" value="${v[1]}"></div>`; }).join('')}<button class="big s" id="tmreset">↩️ رجوع للأوقات الافتراضية</button></details>
+<b>🎵 نغمة التنبيه ومدتها</b>
+<div class="sm">الافتراضي: صوت منبّه الجوال نفسه لمدة 5 ثواني.${Capacitor.isNativePlatform() ? '<br>النغمة الحالية: <b>' + esc(S.set.sndn || 'منبّه الجوال (الافتراضي)') + '</b>' : ''}</div>
+<label class="tg">⏱ مدة الرنين (ثواني): <input id="adur" type="number" min="1" max="120" step="1" value="${S.set.adur || 5}" style="width:70px"></label>
+${Capacitor.isNativePlatform() ? '<button class="big s" id="snp">🎵 اختيار نغمة من الجوال</button><button class="big s" id="snf">📁 اختيار ملف صوتي (أغنية / تسجيل)</button><button class="big s" id="snd0">↩️ رجوع لمنبّه الجوال الافتراضي</button>' : ''}
+<button class="big s" id="sntest">▶️ جرّب النغمة والمدة الآن</button>
 <b>🔔 التنبيهات</b>
 <label class="tg"><input type="checkbox" id="alm"${S.set.alarm !== false ? ' checked' : ''}> 🔔 صوت ألارم يرنّ حتى توقفه (بدل إشعار عادي)</label>
 <label class="tg"><input type="checkbox" id="shk"${S.set.shake !== false ? ' checked' : ''}> 📳 هزّ الموبايل بقوة يوقف الألارم (الجوال فقط)</label>
@@ -852,6 +858,11 @@ ${S.sync ? `<div class="sm">✅ مربوط — أي تغيير يظهر على �
   $('#who').onchange = e => { S.set.who = e.target.value.trim(); save(); const t = $('#ttl'); if (t) t.textContent = S.set.who ? 'خطة ' + S.set.who : 'خطتي'; };
   $('#shk').onchange = e => { S.set.shake = e.target.checked; save(); try { KhAlarm.shake({ on: e.target.checked }); } catch (x) { } };
   $('#preT').onchange = e => { S.set.preT = +e.target.value; save(); sched(); };
+  const aset = async () => { save(); try { if (Capacitor.isNativePlatform()) await KhAlarm.config({ uri: S.set.snd || '', dur: S.set.adur || 5 }); else if (DESK() && DESK().setDur) DESK().setDur(S.set.adur || 5); } catch (x) { } };
+  $('#adur').onchange = e => { S.set.adur = Math.max(1, Math.min(120, Math.round(+e.target.value) || 5)); e.target.value = S.set.adur; aset(); toast('مدة الرنين ' + S.set.adur + ' ثانية'); };
+  const sp = async m => { try { const r = await KhAlarm[m](); S.set.snd = r.uri; S.set.sndn = r.name; await aset(); render(); openSheet(); toast('تم اختيار: ' + r.name); } catch (x) { if (String(x && (x.message || x)).indexOf('cancel') < 0) toast('تعذّر فتح الاختيار'); } };
+  if ($('#snp')) { $('#snp').onclick = () => sp('pick'); $('#snf').onclick = () => sp('pickFile'); $('#snd0').onclick = async () => { delete S.set.snd; delete S.set.sndn; await aset(); render(); openSheet(); toast('رجعت لمنبّه الجوال'); }; }
+  $('#sntest').onclick = async () => { await aset(); testNotif(); };
   $('#tn').onclick = testNotif;
   s.querySelectorAll('[data-n]').forEach(c => c.onchange = () => { S.set.n[c.dataset.n] = c.checked; save(); sched(); });
   $('#nt').onclick = async () => { await sched(true); if (Capacitor.isNativePlatform()) { try { const x = await LocalNotifications.checkExactNotificationSetting(); if (x.exact_alarm !== 'granted') { toast('فعّل «المنبهات والتذكيرات» للتطبيق ليصل التنبيه في وقته بالضبط'); await LocalNotifications.changeExactNotificationSetting(); } } catch (e) { } } openSheet(); };
