@@ -5,7 +5,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { Browser } from '@capacitor/browser';
 import DATA0 from './data.json';
 import { CITIES, times as ptimes } from './prayer.js';
-import { parseWorkbook } from './xl.js';
+import { parseWorkbook, parseSpan } from './xl.js';
 import * as pdfjs from 'pdfjs-dist/build/pdf.min.mjs';
 import workerText from './worker.js';
 let _pw = 0; const pdfInit = () => { if (!_pw) { pdfjs.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([workerText], { type: 'text/javascript' })); _pw = 1; } };
@@ -65,21 +65,40 @@ const D = (S.custom && S.custom.books && S.custom.weeks) ? S.custom : DATA0;
 let PLAN = D.plan || DATA0.plan;
 PLAN.forEach((p, i) => { p.revit = i < 6 ? 'Revit' : ''; p.taf = i < 6 ? 'تفريغ دروس' : ''; });
 /* ---------- plan (from the workbook) ---------- */
+const NOTD = d => String(d || '').replace(/\r?\n/g, ' ');
+const wkTopic = (date, di) => { const w = weekFor(iso(date)); return w && w[WK[di]] ? w[WK[di]] : ''; };
 const ITEMS = [
-  { k: 'fnl', t: 'المهمة الفنية', tm: '7:00 – 12:00', ic: '🏗', plan: p => [p.fnl, p.revit].filter(Boolean).join(' + ') },
-  { k: 'priv', t: 'الشغل الخاص', tm: '12:30 – 1:30', ic: '💼', plan: p => p.priv },
-  { k: 'sharia', t: 'العلم الشرعي', tm: '1:30 – 3:00', ic: '📖', plan: p => p.sharia },
-  { k: 'taf', t: 'التفريغ', tm: '1:30 – 3:00', ic: '🎧', plan: p => p.taf },
-  { k: 'gym', t: 'الجيم / النشاط', tm: 'بعد الدوام', ic: '🏋️', plan: p => p.gym },
-  { k: 'quran', t: 'ورد القرآن', tm: 'يوميًا', ic: '📗', plan: () => '6 صفحات من مصحف التهجد' },
-  { k: 'adhkar', t: 'الأذكار', tm: 'يوميًا', ic: '📿', plan: () => 'الصباح والمساء + تسابيح + الصلاة على النبي' },
-  { k: 'nawafil', t: 'النوافل', tm: 'يوميًا', ic: '🕌', plan: () => '12 راتبة + 4 ضحى + 4 قيام + 10 متفرقة' },
-  { k: 'hifz', t: 'الحفظ', tm: 'يوميًا', ic: '🧠', plan: () => 'وجه يوميًا' },
-  { k: 'walk', t: 'مشي صباحي', tm: 'قبل الخروج', ic: '🚶', plan: () => '15 دقيقة قبل الخروج من البيت' },
-  { k: 'content', t: 'المحتوى', tm: '3:00 – 4:00', ic: '✍️', plan: p => p.content },
+  { k: 'adhkar_m', t: 'أذكار الصباح', tm: '6:00 – 6:15', ic: '📿', plan: () => 'الأذكار + تسابيح + الصلاة على النبي ﷺ' },
+  { k: 'walk_m', t: 'مشي صباحي', tm: '6:15 – 6:30', ic: '🚶', plan: () => '15 دقيقة قبل الخروج' },
+  { k: 'fnl', t: 'التخصص الفني', tm: '8:45 – 12:00', ic: '🏗', plan: (p) => [p.fnl, 'إنهاء كافة المهام'].filter(Boolean).join(' + ') },
+  { k: 'duha', t: 'صلاة الضحى', tm: '10:00 – 10:15', ic: '☀️', plan: () => '4 ركعات' },
+  { k: 'post', t: 'جدولة المنشورات', tm: '12:30 – 1:30', ic: '🗓', plan: () => 'جدولة كل حلقات الأسبوع الثابتة (منشورات فيسبوك مجدولة)' },
+  { k: 'revit', t: 'Revit', tm: '12:30 – 1:30', ic: '🏛', plan: () => 'Revit' },
+  { k: 'priv', t: 'الشغل الخاص', tm: '12:30 – 1:30', ic: '💼', plan: () => 'شغل خاص' },
+  { k: 'sharia', t: 'العلم الشرعي', tm: '1:30 – 3:00', ic: '📖', plan: (p, di, d) => [p.sharia, wkTopic(d, di)].filter(Boolean).join(' — ') },
+  { k: 'adhkar_e', t: 'أذكار المساء', tm: '3:10 – 3:30', ic: '🌇', plan: () => 'الأذكار + تسابيح + الصلاة على النبي ﷺ' },
+  { k: 'taf', t: 'التفريغ', tm: '3:30 – 4:30', ic: '🎧', plan: (p) => p.taf },
+  { k: 'sum', t: 'تلخيص الكتب', tm: '3:30 – 4:30', ic: '📚', plan: (p) => p.taf },
+  { k: 'pmp', t: 'الإدارة (PMP)', tm: '3:30 – 4:30', ic: '🎓', plan: (p) => NOTD(p.taf || 'PMP ثم Primavera P6') },
+  { k: 'walk', t: 'مشي', tm: '8:00 – 8:30 م', ic: '🚶', plan: () => 'نصف ساعة' },
+  { k: 'quran', t: 'ورد القرآن', tm: '8:30 – 9 م', ic: '📗', plan: () => '6 صفحات من مصحف التهجد' },
+  { k: 'hifz', t: 'حفظ القرآن', tm: '9:00 – 9:30 م', ic: '🧠', plan: (p, di) => dayPick(hrDet('حفظ'), di) || (di === 6 ? 'تسميع الجزء الحالي' : 'وجه يوميًا') },
+  { k: 'rec', t: 'تسجيل حلقة', tm: '9:30 – 10:45 م', ic: '🎙', plan: (p, di) => dayPick(hrDet('تسجيل حلقة'), di) || p.content },
+  { k: 'qiyam', t: 'قيام الليل + الوتر', tm: '11:30 – 11:50 م', ic: '🌙', plan: () => '4 ركعات بالمحفوظ الجديد + الوتر' },
+  { k: 'nawafil', t: 'النوافل', tm: 'مع كل صلاة', ic: '🕌', plan: () => '12 راتبة + 4 ضحى + 4 قيام + 10 متفرقة' },
 ];
-const FRI_NA = ['fnl', 'priv', 'sharia', 'taf', 'content'];
-const isNA = (k, di) => di === 6 && FRI_NA.includes(k);
+const hrDet = n => { const h = (D.hourly || DATA0.hourly || []).find(x => x.n.includes(n)); return h ? h.d : ''; };
+const DNAMES = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
+function dayPick(txt, di) {
+  for (const seg of String(txt || '').split(/\s*[—،]\s*/)) {
+    let rest = seg.trim(), set = new Set(), prev = null, sep = '';
+    for (;;) { const m = new RegExp('^(' + DNAMES.join('|') + ')').exec(rest); if (!m) break; const x = DNAMES.indexOf(m[1]); if (sep === '–' && prev != null) { for (let q = Math.min(prev, x); q <= Math.max(prev, x); q++) set.add(q); } else set.add(x); prev = x; rest = rest.slice(m[0].length); const sm = /^\s*([–\/]|و)\s*/.exec(rest); if (sm) { sep = sm[1] === 'و' ? '/' : sm[1]; rest = rest.slice(sm[0].length); } else { rest = rest.trim(); break; } }
+    if (set.size && set.has(di)) return rest.trim();
+  }
+  return '';
+}
+const NAM = di => ((D.na || DATA0.na || [])[di]) || {};
+const isNA = (k, di) => !!NAM(di)[k];
 
 function scoreOf(tr, k) { tr = tr || {}; const m = /(\d{1,3})\s*%/.exec(normD((tr.rn || {})[k] || '')); if (m) return Math.min(100, +m[1]); return SC[(tr.s || {})[k]] || 0; }
 function dayPct(date) {
@@ -253,7 +272,14 @@ function workSummary(key) {
   const L = wSort(wList(key)); if (!L.length) return '';
   return `💼 شغل ${fmt(parse(key))}\n` + L.map(w => `${w.done ? '✔' : '○'} ${w.min != null ? fmMin(w.min) + ' ' : ''}${w.proj ? w.proj + ': ' : ''}${w.t}${w.pri ? ' ‼' : ''}`).join('\n');
 }
-function voice() {
+const KhVoice = registerPlugin('KhVoice');
+async function voice() {
+  if (Capacitor.isNativePlatform()) {
+    const ta = $('#wtxt'), st = $('#wmicst');
+    try { if (st) st.textContent = 'بسمعك… اتكلم وبعدها اضغط تم في نافذة جوجل.'; const r = await KhVoice.listen({ lang: 'ar-EG' }); const x = String(r.text || '').replace(/\s*(بعدين|وكمان|كمان|ثم|التالي)\s+/g, '\n').trim(); if (x) ta.value = (ta.value ? ta.value.replace(/\s+$/, '') + '\n' : '') + x; if (st) st.textContent = x ? 'تمام. راجع النص واضغط «رتّب وأضف».' : 'ما سمعتش حاجة، جرّب تاني.'; }
+    catch (e) { if (st) st.textContent = 'الإملاء الصوتي مش متاح (محتاج تطبيق جوجل). استخدم ميك الكيبورد في الخانة.'; ta.focus(); }
+    return;
+  }
   const R = window.SpeechRecognition || window.webkitSpeechRecognition, st = $('#wmicst'), ta = $('#wtxt');
   if (!R) { toast('الميك الداخلي مش متاح هنا، استخدم ميك الكيبورد'); ta.focus(); return; }
   if (window.__rec) { try { window.__rec.stop(); } catch (e) {} return; }
@@ -283,32 +309,48 @@ const fm = m => { const h = Math.floor(m / 60) % 24, mi = m % 60; return (h % 12
 const toM = x => { const [h, m] = String(x).split(':').map(Number); return h * 60 + (m || 0); };
 const fromM = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 function daySched(d) {
-  const pr = prayers(d), P = n => m2(pr.find(x => x[0] === n)[1]), fri = dIdx(d) === 6, T = S.set.times || {}, rows = [];
-  const add = (k, from, to, o = {}) => { const ov = T[k]; rows.push({ k, from: ov ? toM(ov[0]) : from, to: ov ? toM(ov[1]) : to, ...o }); };
-  const info = (k, from, to, ic, t) => add(k, from, to, { info: 1, ic, t });
-  const f = P('الفجر'), z = P('الظهر'), a = P('العصر'), mg = P('المغرب'), ish = P('العشاء');
-  info('i_fajr', f, f + 20, '🕌', 'صلاة الفجر وراتبتها');
-  add('adhkar', f + 20, f + 35); add('walk', f + 35, f + 50); add('quran', f + 50, f + 95); add('hifz', f + 95, f + 115);
-  if (!fri) add('fnl', 420, 720);
-  info('i_dhuhr', z, z + 20, '🕌', 'صلاة الظهر وراتبتها');
-  if (!fri) { add('priv', 750, 810); add('sharia', 810, 855); add('taf', 855, 900); add('content', 900, 960); }
-  info('i_asr', a, a + 35, '🕌', 'صلاة العصر + أذكار المساء');
-  add('gym', 960, 1020);
-  info('i_mag', mg, mg + 20, '🕌', 'صلاة المغرب');
-  info('i_isha', ish, ish + 20, '🕌', 'صلاة العشاء');
-  add('nawafil', ish + 20, ish + 60);
+  const di = dIdx(d), T = S.set.times || {}, rows = [], fri = di === 6, H = D.hourly || DATA0.hourly || [], p = PLAN[di] || {};
+  const put = (k, from, to, o = {}) => { const ov = T[k]; rows.push({ k, from: ov ? toM(ov[0]) : from, to: ov ? toM(ov[1]) : to, ...o }); };
+  const info = (n, from, to, ic, t, det) => put('i_' + n, from, to, { info: 1, ic, t, det });
+  const one = ks => ks.find(k => !isNA(k, di));
+  H.forEach((h, n) => {
+    const nm = h.n, to = h.t == null ? h.f + 15 : h.t;
+    if (/الاستيقاظ|سنة الفجر|صلاة الفجر|الإفطار|سنة الظهر|صلاة الظهر|^راحة|العودة|وقت حر|ركعتان|ركعات قبل|صلاة المغرب|صلاة العشاء|^العشاء|الاستعداد|أذكار النوم/.test(nm)) {
+      if (/أذكار النوم/.test(nm)) return info(n, h.f, h.f + 10, '😴', 'أذكار النوم والنوم');
+      return info(n, h.f, to, /صلاة|سنة|ركع/.test(nm) ? '🕌' : /راحة|العودة|حر/.test(nm) ? '🛋' : '•', nm);
+    }
+    if (/أذكار الصباح/.test(nm)) return put('adhkar_m', h.f, to);
+    if (/مشي صباحي/.test(nm)) return put('walk_m', h.f, to);
+    if (/إشراف موقع/.test(nm)) { if (p.s2) fri ? info(n, h.f, to, '✍️', p.s2) : info(n, h.f, to, '🛠', nm, p.s2); return; }
+    if (/زيارة موقع/.test(nm)) { if (p.s1) info(n, h.f, to, '🏢', nm, p.s1); return; }
+    if (/مراجعة صباحية/.test(nm)) return info(n, h.f, to, '📊', nm, 'إنجاز أمس: ' + dayPct(iso(addDays(d, -1))) + '%');
+    if (/التخصص الفني \(1\)/.test(nm)) return isNA('fnl', di) ? 0 : put('fnl', h.f, to);
+    if (/التخصص الفني \(2\)/.test(nm)) return fri ? 0 : info(n, h.f, to, '🏗', nm, 'إنهاء كافة المهام');
+    if (/صلاة الضحى/.test(nm)) return put('duha', h.f, to);
+    if (/الفترة الأولى/.test(nm)) { const k = one(['post', 'revit', 'priv']); return fri ? 0 : k ? put(k, h.f, to) : info(n, h.f, to, '🤝', 'الفترة الأولى', NOTD(p.priv || '')); }
+    if (/العلم الشرعي/.test(nm)) { if (isNA('sharia', di)) return; const sp = ((D.wk || DATA0.wk || {}).rows || [])[di], m = sp && /^\s*(\d{1,2}:\d{2}\s*[–-]\s*\d{1,2}:\d{2}\s*[صم]?)/.exec(String(sp[5])), pr = m && parseSpan(m[1]); return put('sharia', pr ? pr[0] : h.f, pr && pr[1] ? pr[1] : to); }
+    if (/أذكار المساء/.test(nm)) { info(n, h.f, h.f + 10, '🕌', 'صلاة العصر'); return put('adhkar_e', h.f + 10, to); }
+    if (/تفريغ \/ تلخيص/.test(nm)) { const k = one(['taf', 'sum', 'pmp']); return fri || !k ? 0 : put(k, h.f, to); }
+    if (/^مشي$/.test(nm)) return put('walk', h.f, to);
+    if (/ورد القرآن/.test(nm)) return put('quran', h.f, to);
+    if (/حفظ القرآن/.test(nm)) return put('hifz', h.f, to);
+    if (/تسجيل حلقة/.test(nm)) return isNA('rec', di) ? 0 : put('rec', h.f, to);
+    if (/قيام الليل/.test(nm)) return put('qiyam', h.f, to);
+  });
+  if (fri) String((D.fri || DATA0.fri) || '').split(/\s*—\s*/).forEach((x, i) => { const sp = parseSpan(x); if (!sp || sp[0] >= 1200) return; info('f' + i, sp[0], sp[0] + 30, '🕌', x.replace(/^[\d:\s]+[صم]?\s*/, '')); });
+  if (!isNA('nawafil', di)) put('nawafil', 1429, 1430, { tx: 'مع كل صلاة', o: 1429.5 });
   (S.set.pdfRows || []).forEach((q, i) => rows.push({ k: 'pdf' + i, from: q.from, to: q.to, pdf: 1, t: q.t }));
-  info('i_end', 1230, 1245, '✅', 'مراجعة وتسجيل إنجاز اليوم (نهاية اليوم 8:30 م)');
-  return rows.sort((x, y) => x.from - y.from || (x.info ? -1 : 1));
+  return rows.sort((x, y) => (x.o ?? x.from) - (y.o ?? y.from) || (x.info ? -1 : 1));
 }
-const ACT = ['walk', 'gym'];
+const ACT = ['walk', 'walk_m'];
+const RT = r => r.tx || (fm(r.from) + ' – ' + fm(r.to));
 function apptH(r, i) {
   const it = r.info ? null : itemOf(r);
-  return `<div class="ap${r.info ? ' inf' : ''}"><b class="no">${i + 1}</b><span class="tm">${fm(r.from)} – ${fm(r.to)}</span><span class="ti">${r.info ? r.ic + ' ' + r.t : it.ic + ' ' + it.t}</span></div>`;
+  return `<div class="ap${r.info ? ' inf' : ''}"><b class="no">${i + 1}</b><span class="tm">${RT(r)}</span><span class="ti">${r.info ? r.ic + ' ' + r.t + (r.det ? ' — ' + esc(r.det) : '') : it.ic + ' ' + it.t}</span></div>`;
 }
-function doneH(r, t, di) {
-  const it = itemOf(r), v = (t.s || {})[r.k], nt = (t.rn || {})[r.k] || '', ex = extra(it, di, cur, t);
-  return `<div class="dn3 ${v ? 'd' + ST.indexOf(v) : ''}"><div class="dh"><b>${it.ic} ${it.t}</b><span class="tm">${fm(r.from)} – ${fm(r.to)}</span></div><small>${esc(it.plan(PLAN[di]) || '—')}</small><div class="chs" data-item="${r.k}">${chips(v, 'data-set')}</div><input class="rn" data-rn="${r.k}" placeholder="اكتب ملاحظتك أو نسبة الإنجاز مثل 70%" value="${esc(nt)}">${ex ? `<details class="dt"><summary>تفاصيل</summary>${ex}</details>` : ''}</div>`;
+function doneH(r, t, di, d) {
+  const it = itemOf(r), v = (t.s || {})[r.k], nt = (t.rn || {})[r.k] || '', ex = extra(it, di, cur, t), pl = it.plan(PLAN[di] || {}, di, d);
+  return `<div class="dn3 ${v ? 'd' + ST.indexOf(v) : ''}"><div class="dh"><b>${it.ic} ${it.t}</b><span class="tm">${RT(r)}</span></div>${pl ? `<small>${esc(pl)}</small>` : ''}<div class="ln"><div class="chs" data-item="${r.k}">${chips(v, 'data-set')}</div><input class="rn" data-rn="${r.k}" placeholder="ملاحظات / 70%" value="${esc(nt)}"></div>${ex ? `<details class="dt"><summary>تفاصيل</summary>${ex}</details>` : ''}</div>`;
 }
 function vToday() {
   const d = parse(cur), SC_ = daySched(d), di = dIdx(d), p = PLAN[di], t = S.track[cur] || { s: {}, n: '' };
@@ -326,9 +368,9 @@ ${notifBanner()}${syncBanner()}
 ${sites.length ? `<div class="card sites">${sites.join('<br>')}</div>` : ''}
 ${workMini(cur)}
 ${actCard(cur)}
-<div class="card tl"><div class="th"><b>📅 قائمة المواعيد</b><small>من الفجر إلى 8:30 م</small></div>${SC_.map((r, i) => apptH(r, i)).join('')}</div>
-<div class="card tl"><div class="th"><b>✅ قائمة الإنجاز</b><small>اضغط الحالة واكتب ملاحظتك تحتها</small></div>${SC_.filter(r => !r.info && !ACT.includes(r.k)).map(r => doneH(r, t, di)).join('') || '<div class="sm">لا مهام اليوم</div>'}${di === 6 ? '<div class="sm">الجمعة: المهام الفنية والشغل الخاص والعلم والتفريغ والمحتوى غير مطلوبة.</div>' : ''}</div>
-<div class="card tl"><div class="th"><b>🏋 قائمة الجيم والنشاط</b></div>${SC_.filter(r => ACT.includes(r.k)).map(r => doneH(r, t, di)).join('')}</div>
+<div class="card tl"><div class="th"><b>📅 قائمة المواعيد</b><small>من الاستيقاظ للنوم</small></div>${SC_.map((r, i) => apptH(r, i)).join('')}</div>
+<div class="card tl"><div class="th"><b>✅ قائمة الإنجاز</b><small>اضغط الحالة واكتب ملاحظتك تحتها</small></div>${SC_.filter(r => !r.info && !ACT.includes(r.k)).map(r => doneH(r, t, di, d)).join('') || '<div class="sm">لا مهام اليوم</div>'}${di === 6 ? '<div class="sm">الجمعة: المهام الفنية والشغل والعلم والتفريغ غير مطلوبة.</div>' : ''}</div>
+<div class="card tl"><div class="th"><b>🚶 قائمة المشي والنشاط</b></div>${SC_.filter(r => ACT.includes(r.k)).map(r => doneH(r, t, di, d)).join('')}</div>
 <div class="card"><b>ملاحظات اليوم</b><textarea id="note" rows="3" placeholder="اكتب ملاحظاتك…">${esc(t.n || '')}</textarea></div>`;
 }
 
@@ -544,10 +586,9 @@ function buildList(back = 0) {
     if (N.tasks) {
       const p = PLAN[di];
       add(base + 31, atT(d, 8, 30), '📊 مراجعة إنجاز أمس', `إنجاز أمس: ${dayPct(iso(addDays(d, -1)))}%`, 'plan');
-      add(base + 38, new Date(pp('الشروق').getTime() + 20 * 6e4), '🕌 صلاة الضحى', '4 ركعات', 'plan');
-      daySched(d).forEach((r, i) => { if (r.info || r.k === 'adhkar' || i > 24) return; const it = itemOf(r); if (!it) return; addT(base + 600 + i, atT(d, Math.floor(r.from / 60), r.from % 60), it.ic + ' ' + it.t, (it.plan(p) || '') + ' • ' + fm(r.from) + ' – ' + fm(r.to)); });
+      daySched(d).forEach((r, i) => { if (r.info || r.tx || r.pdf === undefined && ['adhkar_m', 'adhkar_e', 'duha'].includes(r.k) || i > 40) return; const it = itemOf(r); if (!it) return; addT(base + 600 + i, atT(d, Math.floor(r.from / 60), r.from % 60), it.ic + ' ' + it.t, (it.plan(p, di, d) || '') + ' • ' + fm(r.from) + ' – ' + fm(r.to)); });
     }
-    if (N.log) add(base + 40, atT(d, 20, 30), '✅ سجّل إنجاز اليوم', 'افتح خطتي وحدّد تم / جزئي / لم يتم', 'plan');
+    if (N.log) add(base + 40, atT(d, 22, 45), '✅ سجّل إنجاز اليوم', 'افتح خطتي وحدّد تم / جزئي / لم يتم', 'plan');
     if (N.acts !== false) wList(key).forEach((w, i) => { if (w.min == null || w.done || i > 60) return; addT(base + 500 + i, atT(d, Math.floor(w.min / 60), w.min % 60), '💼 ' + w.t, w.proj || 'شغل اليوم'); });
     if (N.acts !== false) dayActs(key).forEach((a, i) => { if (a.min == null || i > 99) return; addT(base + 100 + i, atT(d, Math.floor(a.min / 60), a.min % 60), '📌 ' + a.title, a.src === 'f' ? 'نشاط يومي ثابت' : 'نشاط اليوم'); });
     if (N.ev) (S.ev[key] || []).forEach(e => { if (e.rem && e.tm) { const [h, m] = e.tm.split(':').map(Number), at = atT(d, h, m); evn++; add(50000 + evn, at, '📅 ' + e.t, hij(d), 'plan'); if (pT > 0) add(70000 + evn, new Date(at.getTime() - pT * 6e4), `⏰ بعد ${pT} د: 📅 ${e.t}`, hij(d), 'plan', 1); } });
