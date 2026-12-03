@@ -280,10 +280,10 @@ function project(pid, sec) {
   <div class="sm">${SEC_HELP[cur.sec]}</div>
   <button class="b" data-rp="1" style="width:100%;margin-bottom:8px">📝 اعمل تقرير عن المشروع</button>
   ${DT ? '<div class="rw" id="pjfold"><span>📁 <small id="pjpath">…</small></span><button data-h="fopen">فتح</button><button data-h="fpick" class="g">📁 اختيار فولدر المشروع</button><button data-h="fscan">🔄</button></div>' : ''}
-  <button class="g" data-up="1" style="width:100%;margin-bottom:10px">＋ رفع ملفات</button>
+  <div style="display:flex;gap:8px;margin-bottom:10px"><button class="g" data-up="1" style="flex:1">＋ رفع ملفات</button><button class="b" data-fd="1" style="flex:1">📂 رفع فولدر كامل</button></div>
   ${L.length ? L.map(f => `<div class="rw"><span>${isPdf(f) ? '📄' : /\.(dxf|dwg)$/i.test(f.name) ? '📐' : /image/.test(f.type) ? '🖼' : /sheet|excel|csv|xls/i.test(f.type + f.name) ? '📊' : '📝'} ${esc(f.name)}<br><small>${sizeTxt(f.size)} • ${new Date(f.t).toLocaleDateString('ar-SA')}</small></span>
    ${isPdf(f) ? `<button data-o="${f.id}">فتح</button>` : `<button data-sh="${f.id}">📤 فتح</button>`}${['in', 'mat', 'drw'].includes(cur.sec) && isPdf(f) ? `<button class="b" data-rv="${f.id}">🤖 راجع</button>` : ''}${cur.sec === 'drw' && /\.dxf$/i.test(f.name) ? `<button class="b" data-dr="${f.id}">🤖 راجع المخطط</button>` : ''}${(cur.sec === 'out' || cur.sec === 'rep') && isPdf(f) ? `<button data-sh="${f.id}">📤</button>` : ''}<button class="r" data-d="${f.id}">🗑</button></div>`).join('') : '<div class="sm">لا يوجد ملفات بعد.</div>'}</div>
-  <input type="file" id="pjup" multiple hidden>`;
+  <input type="file" id="pjup" multiple hidden><input type="file" id="pjfd" webkitdirectory multiple hidden>`;
   root.querySelector('[data-h=back]').onclick = home;
   if (DT) {
     DT.folder(pid, p.name).then(f => { const e = root.querySelector('#pjpath'); if (e) e.textContent = f || 'اختار الفولدر الرئيسي الأول (📁 من الشاشة الرئيسية)'; });
@@ -296,6 +296,9 @@ function project(pid, sec) {
   root.querySelectorAll('[data-s]').forEach(b => b.onclick = () => project(pid, b.dataset.s));
   const up = root.querySelector('#pjup'); up.accept = '';
   root.querySelector('[data-up]').onclick = () => up.click();
+  const fd = root.querySelector('#pjfd'), fdb = root.querySelector('[data-fd]');
+  fdb.onclick = () => { if (!('webkitdirectory' in fd)) { api.toast('الجهاز ده مش بيدعم اختيار فولدر — اختار كل الملفات مرة واحدة'); return up.click(); } fd.click(); };
+  fd.onchange = async () => { const fl = [...fd.files].filter(f => !/^(~\$|\.|thumbs\.db$|desktop\.ini$)/i.test(f.name) && !/\.(tmp|bak|lnk|crdownload)$/i.test(f.name)); if (!fl.length) return api.toast('الفولدر فاضي'); let n = 0; for (const f of fl) { api.toast('جارٍ رفع الفولدر… ' + (++n) + '/' + fl.length); await addFile(pid, cur.sec, f); } await save(); project(pid); api.toast('تم رفع ' + fl.length + ' ملف ✔'); };
   up.onchange = async () => { api.toast('جارٍ الرفع…'); for (const f of up.files) await addFile(pid, cur.sec, f); await save(); project(pid); api.toast('تم الرفع ✔'); };
   root.querySelectorAll('[data-o]').forEach(b => b.onclick = () => openFile(pid, b.dataset.o));
   root.querySelector('[data-rp]').onclick = () => reportFlow(pid);
