@@ -13,8 +13,6 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
 
 @CapacitorPlugin(name = "Folder")
 public class FolderPlugin extends Plugin {
@@ -66,12 +64,16 @@ public class FolderPlugin extends Plugin {
     public void read(PluginCall call) {
         try {
             Uri u = Uri.parse(call.getString("uri"));
-            try (InputStream in = getContext().getContentResolver().openInputStream(u)) {
-                ByteArrayOutputStream bo = new ByteArrayOutputStream();
-                byte[] buf = new byte[65536]; int n;
-                while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            long off = call.getData().optLong("offset", 0);
+            int len = call.getInt("length", 1048576);
+            try (android.os.ParcelFileDescriptor pfd = getContext().getContentResolver().openFileDescriptor(u, "r");
+                 java.io.FileInputStream in = new java.io.FileInputStream(pfd.getFileDescriptor())) {
+                in.getChannel().position(off);
+                byte[] buf = new byte[len]; int got = 0, n;
+                while (got < len && (n = in.read(buf, got, len - got)) > 0) got += n;
                 JSObject o = new JSObject();
-                o.put("b64", Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP));
+                o.put("n", got);
+                o.put("b64", got > 0 ? Base64.encodeToString(buf, 0, got, Base64.NO_WRAP) : "");
                 call.resolve(o);
             }
         } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }

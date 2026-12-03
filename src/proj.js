@@ -72,8 +72,9 @@ const isPdf = f => /pdf/i.test(f.type || '') || /\.pdf$/i.test(f.name);
 const sizeTxt = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const b64 = u8 => { let s = ''; const C = 0x8000; for (let i = 0; i < u8.length; i += C) s += String.fromCharCode.apply(null, u8.subarray(i, i + C)); return btoa(s); };
-async function addFile(pid, sec, f) {
-  const bytes = await f.arrayBuffer(), id = uid();
+async function addFile(pid, sec, f) { return addBytes(pid, sec, f.name, await f.arrayBuffer(), f.type); }
+async function addBytes(pid, sec, name, bytes, ftype) {
+  const id = uid(), f = { name, type: ftype };
   await api.kvSet('pjf:' + id, bytes);
   D.files[pid][sec].push({ id, name: f.name, size: bytes.byteLength, type: f.type || (/\.pdf$/i.test(f.name) ? 'application/pdf' : ''), t: Date.now() });
   mirrorOne(pid, sec, f.name, id, bytes);
@@ -304,12 +305,23 @@ function project(pid, sec) {
     const fl = (r.files || []).filter(f => !/^(~\$|\.|thumbs\.db$|desktop\.ini$)/i.test(f.name) && !/\.(tmp|bak|lnk|crdownload)$/i.test(f.name));
     if (!fl.length) return api.toast('الفولدر فاضي');
     if (!confirm('رفع ' + fl.length + ' ملف من فولدر «' + r.name + '» إلى قسم «' + (SEC[cur.sec] || '') + '»؟')) return;
-    let n = 0, bad = 0;
+    let n = 0, bad = 0, big = 0; const CH = 1048576, MAX = 400 * 1048576;
     for (const f of fl) {
-      api.toast('جارٍ رفع الفولدر… ' + (++n) + '/' + fl.length);
-      try { const x = await FP.read({ uri: f.uri }); await addFile(pid, cur.sec, new File([b64(x.b64)], f.name)); } catch (e) { bad++; }
+      n++;
+      try {
+        if (!f.size || f.size > MAX) { big++; continue; }
+        const u = new Uint8Array(f.size); let got = 0;
+        while (got < f.size) {
+          const x = await FP.read({ uri: f.uri, offset: got, length: Math.min(CH, f.size - got) });
+          if (!x.n) break; u.set(b64(x.b64), got); got += x.n;
+          api.toast('رفع ' + n + '/' + fl.length + ' — ' + f.name.slice(0, 22) + ' ' + Math.round(got * 100 / f.size) + '%');
+        }
+        if (got < f.size) throw new Error('short');
+        await addBytes(pid, cur.sec, f.name, u.buffer, '');
+        await save();
+      } catch (e) { bad++; }
     }
-    await save(); project(pid); api.toast('تم رفع ' + (fl.length - bad) + ' ملف ✔' + (bad ? ' — فشل ' + bad : ''));
+    project(pid); api.toast('تم رفع ' + (fl.length - bad - big) + ' ملف ✔' + (bad ? ' — فشل ' + bad : '') + (big ? ' — اتخطّى ' + big + ' (فاضي أو أكبر من 400MB)' : ''));
   };
   fdb.onclick = () => { if (FP) return nativeFolder(); if (!('webkitdirectory' in fd)) { api.toast('الجهاز ده مش بيدعم اختيار فولدر — اختار كل الملفات مرة واحدة'); return up.click(); } fd.click(); };
   fd.onchange = async () => { const fl = [...fd.files].filter(f => !/^(~\$|\.|thumbs\.db$|desktop\.ini$)/i.test(f.name) && !/\.(tmp|bak|lnk|crdownload)$/i.test(f.name)); if (!fl.length) return api.toast('الفولدر فاضي'); let n = 0; for (const f of fl) { api.toast('جارٍ رفع الفولدر… ' + (++n) + '/' + fl.length); await addFile(pid, cur.sec, f); } await save(); project(pid); api.toast('تم رفع ' + fl.length + ' ملف ✔'); };
