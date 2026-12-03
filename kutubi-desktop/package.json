@@ -1,0 +1,49 @@
+{
+  "name": "kutubi-desktop",
+  "productName": "كتبي",
+  "version": "1.0.0",
+  "private": true,
+  "main": "main.js",
+  "description": "كتبي - ملخص الكتب",
+  "author": "Mohamed Khalaf",
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.mohamed.kutubi.desktop",
+    "productName": "Kutubi",
+    "files": [
+      "main.js",
+      "app/**/*"
+    ],
+    "icon": "icon.png",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "artifactName": "Kutubi-Setup.exe",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "portable": {
+      "artifactName": "Kutubi-Portable.exe"
+    }
+  }
+}
