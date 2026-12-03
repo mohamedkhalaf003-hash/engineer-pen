@@ -9,6 +9,7 @@ import { parseWorkbook, parseSpan } from './xl.js';
 import * as pdfjs from 'pdfjs-dist/build/pdf.min.mjs';
 import workerText from './worker.js';
 import ADK from './adhkar.json';
+import DHK from './dhikr100.json';
 let _pw = 0; const pdfInit = () => { if (!_pw) { pdfjs.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([workerText], { type: 'text/javascript' })); _pw = 1; } };
 const BUILD = typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev';
 async function readPdf(buf) {
@@ -62,7 +63,7 @@ function save() { if (S.sync) stamp0(); persist(); syncSoon(); }
 
 for (const k of ['ev', 'acts', 'ad', 'work']) S[k] = S[k] || {};
 if (S.set && !S.set.pre2) { S.set.pre2 = 1; S.set.preT = 2; }
-S.set = Object.assign({ city: 'riyadh', pre: 10, preT: 2, daily: '', n: { pray: true, tasks: true, adhkar: true, ev: true, log: true } }, S.set || {});
+S.set = Object.assign({ salm: 60, city: 'riyadh', pre: 10, preT: 2, daily: '', n: { pray: true, tasks: true, adhkar: true, ev: true, log: true } }, S.set || {});
 const D = (S.custom && S.custom.books && S.custom.weeks) ? S.custom : DATA0;
 let PLAN = D.plan || DATA0.plan;
 PLAN.forEach((p, i) => { p.revit = i < 6 ? 'Revit' : ''; p.taf = i < 6 ? 'تفريغ دروس' : ''; });
@@ -499,13 +500,12 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid 
 
 
 /* ---------- الرئيسية / الأذكار / المصحف ---------- */
-const DHK = ['سبحان الله', 'الحمد لله', 'لا إله إلا الله', 'الله أكبر', 'سبحان الله وبحمده، سبحان الله العظيم', 'لا حول ولا قوة إلا بالله', 'أستغفر الله وأتوب إليه', 'اللهم صلِّ وسلِّم على نبينا محمد', 'سبحان الله والحمد لله ولا إله إلا الله والله أكبر', 'حسبي الله لا إله إلا هو عليه توكلت وهو رب العرش العظيم', 'لا إله إلا أنت سبحانك إني كنت من الظالمين', 'لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير', 'اللهم إنك عفوٌّ تحب العفو فاعفُ عني', 'ربنا آتنا في الدنيا حسنة وفي الآخرة حسنة وقنا عذاب النار', 'يا حيُّ يا قيوم برحمتك أستغيث', 'اللهم أعنّي على ذكرك وشكرك وحسن عبادتك', 'سبحان الله وبحمده عدد خلقه ورضا نفسه وزنة عرشه ومداد كلماته', 'رضيتُ بالله رباً وبالإسلام ديناً وبمحمد صلى الله عليه وسلم نبياً', 'اللهم اغفر لي ولوالديّ وللمؤمنين يوم يقوم الحساب', 'ربِّ اشرح لي صدري ويسِّر لي أمري'];
-let dk = (new Date().getDate() + (+S.set.dko || 0)) % DHK.length, dkn = 0;
-S.set.dko = ((+S.set.dko || 0) + 3) % DHK.length;
+let dk = Math.floor(Math.random() * DHK.length), dkn = 0;
+setInterval(() => { const h = $('#dhk'); if (!h || tab !== 'home') return; dk = (dk + 1) % DHK.length; const t = h.querySelector('.dt'), r = h.querySelector('.dr'); h.classList.add('fd'); setTimeout(() => { if (t) { t.textContent = DHK[dk].t; t.style.fontSize = DHK[dk].t.length > 120 ? '19px' : ''; } if (r) r.textContent = DHK[dk].s; h.classList.remove('fd'); }, 350); }, 12000);
 const cleanZ = z => String(z).replace(/^\(\(\s*/, '').replace(/\s*\)\)\.?$/, '');
 const AR9 = n => String(n).replace(/\d/g, c => '٠١٢٣٤٥٦٧٨٩'[c]);
 function dhikrCard() {
-  return `<div class="dhk" id="dhk"><div class="dt">${esc(DHK[dk])}</div><div class="dh">اضغط للعدّ <span id="dkn">${dkn}</span> • <button class="lk" data-dknext="1">ذكر آخر ↻</button></div></div>`;
+  return `<div class="dhk" id="dhk"><div class="dt"${DHK[dk].t.length > 120 ? ' style="font-size:19px"' : ''}>${esc(DHK[dk].t)}</div><div class="dr">${esc(DHK[dk].s)}</div><div class="dh">اضغط للعدّ <span id="dkn">${dkn}</span> • <button class="lk" data-dknext="1">ذكر آخر ↻</button></div></div>`;
 }
 function vHome() {
   const d = new Date(), t = iso(d), pct = dayPct(t), di = dIdx(d), wk = [];
@@ -662,6 +662,7 @@ function buildList(back = 0) {
       });
       add(base + 5, pp('الشروق'), '🌅 الشروق', 'انتهى وقت الفجر — الضحى بعد 15 دقيقة', 'plan');
     }
+    if (+S.set.salm > 0 && k < 4) { const SL = ['اللهم صلِّ وسلِّم على نبينا محمد ﷺ', 'اللهم صلِّ على محمد وعلى آل محمد', 'اللهم صلِّ وسلِّم وبارك على سيدنا محمد', 'من صلى عليَّ صلاة صلى الله عليه بها عشرًا ﷺ']; let j = 0; for (let m = 6 * 60 + 30; m <= 22 * 60; m += +S.set.salm) { add(base + 900 + j, atT(d, Math.floor(m / 60), m % 60), '﷽ صلِّ على النبي ﷺ', SL[j % SL.length], 'plan', 1); j++; if (j > 40) break; } }
     if (N.adhkar) { add(base + 20, new Date(pp('الفجر').getTime() + 30 * 6e4), '📿 أذكار الصباح', 'ابدأ يومك بالأذكار والورد', 'plan'); add(base + 21, new Date(pp('العصر').getTime() + 20 * 6e4), '📿 أذكار المساء', 'أذكار المساء + الصلاة على النبي ﷺ', 'plan'); }
     if (N.tasks) {
       const p = PLAN[di];
@@ -738,7 +739,7 @@ async function testNotif() {
 }
 
 /* ---------- sync between devices (encrypted secret Gist) ---------- */
-const SYNC_SEC = ['track', 'books', 'series', 'weeks', 'batches', 'ev', 'acts', 'ad', 'work'], SYNC_SET = ['city', 'lat', 'lng', 'pre', 'preT', 'n', 'daily', 'alarm', 'shake'];
+const SYNC_SEC = ['track', 'books', 'series', 'weeks', 'batches', 'ev', 'acts', 'ad', 'work'], SYNC_SET = ['salm', 'city', 'lat', 'lng', 'pre', 'preT', 'n', 'daily', 'alarm', 'shake'];
 const hs = x => { let h = 5381; for (let i = 0; i < x.length; i++) h = ((h << 5) + h + x.charCodeAt(i)) | 0; return h + ':' + x.length; };
 function flat() {
   const m = {};
@@ -896,6 +897,7 @@ function openSheet() {
 <details class="tmed"><summary><b>⏱ أوقات جدول اليوم</b></summary><div class="sm">عدّل وقت البداية والنهاية لأي مهمة (تتغير الإشعارات تلقائيًا)</div>${ITEMS.map(it => { const r = daySched(new Date()).find(x => x.k === it.k), v = (S.set.times || {})[it.k] || (r ? [fromM(r.from), fromM(r.to)] : ['', '']); return `<div class="tmr"><span>${it.ic} ${it.t}</span><input type="time" data-tm="${it.k}" data-i="0" value="${v[0]}"><input type="time" data-tm="${it.k}" data-i="1" value="${v[1]}"></div>`; }).join('')}<button class="big s" id="tmreset">↩️ رجوع للأوقات الافتراضية</button></details>
 <b>🎵 نغمة التنبيه ومدتها</b>
 <div class="sm">الافتراضي: صوت منبّه الجوال نفسه لمدة 5 ثواني.${Capacitor.isNativePlatform() ? '<br>النغمة الحالية: <b>' + esc(S.set.sndn || 'منبّه الجوال (الافتراضي)') + '</b>' : ''}</div>
+<label class="tg">﷽ تذكير بالصلاة على النبي ﷺ: <select id="salm"><option value="0">بدون</option><option value="30">كل نصف ساعة</option><option value="60">كل ساعة</option><option value="120">كل ساعتين</option></select></label>
 <label class="tg">⏱ مدة الرنين (ثواني): <input id="adur" type="number" min="1" max="120" step="1" value="${S.set.adur || 5}" style="width:70px"></label>
 ${Capacitor.isNativePlatform() ? '<button class="big s" id="snp">🎵 اختيار نغمة من الجوال</button><button class="big s" id="snf">📁 اختيار ملف صوتي (أغنية / تسجيل)</button><button class="big s" id="snd0">↩️ رجوع لمنبّه الجوال الافتراضي</button>' : ''}
 <button class="big s" id="sntest">▶️ جرّب النغمة والمدة الآن</button>
@@ -946,6 +948,7 @@ ${S.sync ? `<div class="sm">✅ مربوط — أي تغيير يظهر على �
   const sp = async m => { try { const r = await KhAlarm[m](); S.set.snd = r.uri; S.set.sndn = r.name; await aset(); render(); openSheet(); toast('تم اختيار: ' + r.name); } catch (x) { if (String(x && (x.message || x)).indexOf('cancel') < 0) toast('تعذّر فتح الاختيار'); } };
   if ($('#snp')) { $('#snp').onclick = () => sp('pick'); $('#snf').onclick = () => sp('pickFile'); $('#snd0').onclick = async () => { delete S.set.snd; delete S.set.sndn; await aset(); render(); openSheet(); toast('رجعت لمنبّه الجوال'); }; }
   $('#sntest').onclick = async () => { await aset(); testNotif(); };
+  $('#salm').value = String(S.set.salm); $('#salm').onchange = e => { S.set.salm = +e.target.value; save(); sched(); toast(S.set.salm ? 'هيجيلك تذكير بالصلاة على النبي ﷺ' : 'اتقفل التذكير'); };
   $('#tn').onclick = testNotif;
   s.querySelectorAll('[data-n]').forEach(c => c.onchange = () => { S.set.n[c.dataset.n] = c.checked; save(); sched(); });
   $('#nt').onclick = async () => { await sched(true); if (Capacitor.isNativePlatform()) { try { const x = await LocalNotifications.checkExactNotificationSetting(); if (x.exact_alarm !== 'granted') { toast('فعّل «المنبهات والتذكيرات» للتطبيق ليصل التنبيه في وقته بالضبط'); await LocalNotifications.changeExactNotificationSetting(); } } catch (e) { } } openSheet(); };
