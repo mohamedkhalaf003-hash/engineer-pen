@@ -60,7 +60,8 @@ const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } ca
 function save() { if (S.sync) stamp0(); persist(); syncSoon(); }
 
 for (const k of ['ev', 'acts', 'ad', 'work']) S[k] = S[k] || {};
-S.set = Object.assign({ city: 'riyadh', pre: 10, preT: 10, daily: '', n: { pray: true, tasks: true, adhkar: true, ev: true, log: true } }, S.set || {});
+if (S.set && !S.set.pre2) { S.set.pre2 = 1; S.set.preT = 2; }
+S.set = Object.assign({ city: 'riyadh', pre: 10, preT: 2, daily: '', n: { pray: true, tasks: true, adhkar: true, ev: true, log: true } }, S.set || {});
 const D = (S.custom && S.custom.books && S.custom.weeks) ? S.custom : DATA0;
 let PLAN = D.plan || DATA0.plan;
 PLAN.forEach((p, i) => { p.revit = i < 6 ? 'Revit' : ''; p.taf = i < 6 ? 'تفريغ دروس' : ''; });
@@ -567,7 +568,7 @@ const DESK = () => (typeof window !== 'undefined' && window.khotatiDesk) || null
 function buildList(back = 0) {
   const now = new Date(), from = new Date(now.getTime() - back), N = S.set.n, pT = +S.set.preT || 0, list = []; let evn = 0;
   const add = (id, at, title, body, ch, pre) => { if (at > from) list.push({ id, title, body, channelId: ch, pre: !!pre, schedule: { at, allowWhileIdle: true } }); };
-  const addT = (id, at, title, body, ch = 'plan') => { add(id, at, title, body, ch); if (pT > 0) add(id + 200, new Date(at.getTime() - pT * 6e4), `⏰ بعد ${pT} د: ${title}`, body, ch, 1); };
+  const addT = (id, at, title, body, ch = 'plan') => { add(id, at, title, body, ch); if (pT > 0) add(id + 200, new Date(at.getTime() - pT * 6e4), `⏰ بعد ${pT === 1 ? 'دقيقة' : pT === 2 ? 'دقيقتين' : pT + ' د'}: ${title}`, body, ch, 1); };
   const atT = (d, hh, mm) => { const x = new Date(d); x.setHours(hh, mm, 0, 0); return x; };
   for (let k = 0; k < 7; k++) {
     const d = addDays(now, k), di = dIdx(d), base = (k + 1) * 1000, pr = prayers(d), pp = p => pr.find(x => x[0] === p)[1], hd = hij(d), key = iso(d);
@@ -814,9 +815,10 @@ function openSheet() {
 <label class="tg"><input type="checkbox" id="shk"${S.set.shake !== false ? ' checked' : ''}> 📳 هزّ الموبايل بقوة يوقف الألارم (الجوال فقط)</label>
 ${[['pray', 'مواقيت الصلاة'], ['adhkar', 'الأذكار'], ['tasks', 'مهام الخطة اليومية'], ['log', 'تذكير تسجيل الإنجاز'], ['acts', 'أنشطتي اليومية'], ['ev', 'مواعيد المفكرة']].map(x => `<label class="tg"><input type="checkbox" data-n="${x[0]}"${(x[0] === 'acts' ? N.acts !== false : N[x[0]]) ? ' checked' : ''}> ${x[1]}</label>`).join('')}
 <label class="tg">تنبيه قبل الأذان: <select id="pre"><option value="0">بدون</option><option value="5">5 د</option><option value="10">10 د</option><option value="15">15 د</option><option value="20">20 د</option></select></label>
-<label class="tg">تنبيه قبل كل مهمة ونشاط: <select id="preT"><option value="0">بدون</option><option value="5">5 د</option><option value="10">10 د</option><option value="15">15 د</option><option value="30">30 د</option></select></label>
+<label class="tg">تنبيه قبل كل مهمة ونشاط: <select id="preT"><option value="0">بدون</option><option value="1">دقيقة</option><option value="2">دقيقتين</option><option value="5">5 د</option><option value="10">10 د</option></select></label>
 <button class="big" id="nt">🔔 تفعيل / تحديث التنبيهات الآن</button>
 <button class="big s" id="tn">🧪 اختبار تنبيه الآن</button>
+<div class="sm">${(() => { const L = buildList().filter(x => !x.pre), n = L[0]; return n ? '📍 أقرب المنبّهات:<br>' + L.slice(0, 4).map(x => '• <b>' + esc(x.title) + '</b> ' + hm(x.schedule.at)).join('<br>') + '<br>المجدول: ' + (S.set.scheduled || 0) + (S.set.err ? '<br>⚠️ ' + esc(S.set.err) : '') : 'لا يوجد منبّه مجدول'; })()}</div>
 <div class="sm">${NI.perm === 'granted' ? '✅ الإذن مفعّل' : '❌ الإذن غير مفعّل (' + esc(NI.perm || '—') + ')'}${Capacitor.isNativePlatform() ? ' • المنبّه الدقيق: ' + (NI.exact === 'granted' ? '✅' : NI.exact ? '❌ ' + esc(NI.exact) : '—') : ''}<br>${S.set.scheduled != null ? 'مجدولة: ' + S.set.scheduled + ' تنبيه — تتجدد تلقائيًا كل مرة تفتح فيها التطبيق' : 'اضغط الزر لمنح الإذن'}${S.set.err ? '<br>⚠️ ' + esc(S.set.err) : ''}</div>
 ${Capacitor.isNativePlatform() ? '<div class="sm">لو التنبيهات تتأخر أو تختفي على سامسونج: الإعدادات ← البطارية ← حدود الاستخدام في الخلفية، وأوقف «وضع السكون للتطبيقات غير المستخدمة» أو أضف «خطتي» إلى «التطبيقات التي لا تنام أبدًا» (قد يختلف المسار قليلًا حسب إصدار One UI).</div>' : DESK() ? '<div class="sm">التنبيهات تعمل طالما البرنامج مفتوح أو في صينية النظام (بجوار الساعة). اضغط خروج من أيقونة الصينية يوقفها. ثبّته بملف Khotati-Setup وليس النسخة المحمولة.</div>' : ''}
 <b>📊 ملف الإكسل</b>
