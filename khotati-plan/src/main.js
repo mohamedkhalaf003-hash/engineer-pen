@@ -368,8 +368,9 @@ ${notifBanner()}${syncBanner()}
 ${sites.length ? `<div class="card sites">${sites.join('<br>')}</div>` : ''}
 ${workMini(cur)}
 ${actCard(cur)}
-<div class="card tl"><div class="th"><b>📅 قائمة المواعيد</b><small>من الاستيقاظ للنوم</small></div>${SC_.map((r, i) => apptH(r, i)).join('')}</div>
+<div class="two"><div class="card tl"><div class="th"><b>📅 قائمة المواعيد</b><small>من الاستيقاظ للنوم</small></div>${SC_.map((r, i) => apptH(r, i)).join('')}</div>
 <div class="card tl"><div class="th"><b>✅ قائمة الإنجاز</b><small>اضغط الحالة واكتب ملاحظتك تحتها</small></div>${SC_.filter(r => !r.info && !ACT.includes(r.k)).map(r => doneH(r, t, di, d)).join('') || '<div class="sm">لا مهام اليوم</div>'}${di === 6 ? '<div class="sm">الجمعة: المهام الفنية والشغل والعلم والتفريغ غير مطلوبة.</div>' : ''}</div>
+</div>
 <div class="card tl"><div class="th"><b>🚶 قائمة المشي والنشاط</b></div>${SC_.filter(r => ACT.includes(r.k)).map(r => doneH(r, t, di, d)).join('')}</div>
 <div class="card"><b>ملاحظات اليوم</b><textarea id="note" rows="3" placeholder="اكتب ملاحظاتك…">${esc(t.n || '')}</textarea></div>`;
 }
