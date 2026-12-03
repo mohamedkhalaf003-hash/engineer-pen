@@ -84,7 +84,7 @@ function weekStats(date) {
 let cur = iso(new Date()), tab = 'today', sheet = false;
 if (Capacitor.isNativePlatform()) document.documentElement.classList.add('native');
 document.body.innerHTML = `
-<header><div><b>خطتي</b><small id="sub"></small></div><button id="gear" aria-label="إعدادات">⚙️</button></header>
+<header><div style="display:flex;align-items:center;gap:10px"><img src="logo.png" alt="" style="width:38px;height:38px;border-radius:10px"><div><b id="ttl">${S.set.who ? 'خطة ' + esc(S.set.who) : 'خطتي'}</b><small id="sub"></small></div></div><button id="gear" aria-label="إعدادات">⚙️</button></header>
 <main id="view"></main>
 <nav id="nav">
  <button data-tab="today"><i>✅</i>اليوم</button>
@@ -684,6 +684,8 @@ function openSheet() {
 <b>📍 المدينة (مواقيت الصلاة)</b>
 <select id="city">${Object.entries(CITIES).map(([k, v]) => `<option value="${k}"${S.set.city === k ? ' selected' : ''}>${v[0]}</option>`).join('')}${S.set.lat != null ? `<option value="gps"${S.set.city === 'gps' ? ' selected' : ''}>موقعي الحالي (GPS)</option>` : ''}</select>
 <button class="big s" id="gps">📡 استخدم موقعي الحالي</button>
+<b>👤 اسم صاحب الخطة</b>
+<input id="who" type="text" maxlength="24" placeholder="مثلاً: محمد" value="${esc(S.set.who || '')}">
 <b>🔔 التنبيهات</b>
 <label class="tg"><input type="checkbox" id="alm"${S.set.alarm !== false ? ' checked' : ''}> 🔔 صوت ألارم يرنّ حتى توقفه (بدل إشعار عادي)</label>
 <label class="tg"><input type="checkbox" id="shk"${S.set.shake !== false ? ' checked' : ''}> 📳 هزّ الموبايل بقوة يوقف الألارم (الجوال فقط)</label>
@@ -715,6 +717,7 @@ ${S.sync ? `<div class="sm">✅ مربوط — أي تغيير يظهر على �
   $('#city').onchange = e => { S.set.city = e.target.value; save(); render(); sched(); };
   $('#pre').onchange = e => { S.set.pre = +e.target.value; save(); sched(); };
   $('#alm').onchange = e => { S.set.alarm = e.target.checked; save(); sched(); };
+  $('#who').onchange = e => { S.set.who = e.target.value.trim(); save(); const t = $('#ttl'); if (t) t.textContent = S.set.who ? 'خطة ' + S.set.who : 'خطتي'; };
   $('#shk').onchange = e => { S.set.shake = e.target.checked; save(); try { KhAlarm.shake({ on: e.target.checked }); } catch (x) { } };
   $('#preT').onchange = e => { S.set.preT = +e.target.value; save(); sched(); };
   $('#tn').onclick = testNotif;
