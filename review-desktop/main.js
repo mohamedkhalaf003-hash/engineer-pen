@@ -41,8 +41,9 @@ ipcMain.handle('pickFolder', async (e, pid, name) => {
   const d = await pickDir('اختار فولدر مشروع «' + name + '»', projDir(pid, name) || undefined); if (!d) return null;
   const c = cfg(); c.map[pid] = d; saveCfg(c); return d;
 });
-ipcMain.handle('write', (e, pid, name, sec, fname, buf) => {
-  const d = secDir(pid, name, sec); if (!d) return null;
+ipcMain.handle('write', (e, pid, name, sec, fname, buf, sub) => {
+  let d = secDir(pid, name, sec); if (!d) return null;
+  if (sub) { d = path.join(d, ...String(sub).split(/[\\/]+/).filter(Boolean).map(clean)); fs.mkdirSync(d, { recursive: true }); }
   const fp = path.join(d, path.basename(clean(fname))); fs.writeFileSync(fp, Buffer.from(buf)); return fp;
 });
 const SKIP = /^(node_modules|\.git|\$RECYCLE\.BIN|System Volume Information)$/i;

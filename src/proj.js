@@ -72,12 +72,13 @@ const isPdf = f => /pdf/i.test(f.type || '') || /\.pdf$/i.test(f.name);
 const sizeTxt = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const b64 = u8 => { let s = ''; const C = 0x8000; for (let i = 0; i < u8.length; i += C) s += String.fromCharCode.apply(null, u8.subarray(i, i + C)); return btoa(s); };
-async function addFile(pid, sec, f) { return addBytes(pid, sec, f.name, await f.arrayBuffer(), f.type); }
-async function addBytes(pid, sec, name, bytes, ftype) {
+const dirOf = rel => { const a = String(rel || '').split(/[\\/]+/).filter(Boolean); a.pop(); return a.join('/'); };
+async function addFile(pid, sec, f, dir) { return addBytes(pid, sec, f.name, await f.arrayBuffer(), f.type, dir == null ? dirOf(f.webkitRelativePath) : dir); }
+async function addBytes(pid, sec, name, bytes, ftype, dir) {
   const id = uid(), f = { name, type: ftype };
   await api.kvSet('pjf:' + id, bytes);
-  D.files[pid][sec].push({ id, name: f.name, size: bytes.byteLength, type: f.type || (/\.pdf$/i.test(f.name) ? 'application/pdf' : ''), t: Date.now() });
-  mirrorOne(pid, sec, f.name, id, bytes);
+  D.files[pid][sec].push({ id, name: f.name, size: bytes.byteLength, type: f.type || (/\.pdf$/i.test(f.name) ? 'application/pdf' : ''), t: Date.now(), ...(dir ? { p: dir } : {}) });
+  mirrorOne(pid, sec, f.name, id, bytes, dir);
 }
 export async function addOutput(pid, name, u8, sec = 'out') {
   const id = uid(); await api.kvSet('pjf:' + id, u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength));
@@ -139,6 +140,7 @@ html.native #pj{padding-top:max(env(safe-area-inset-top),40px);padding-bottom:ma
 #pjm .bx{background:#162033;border:1px solid #2b3a55;border-radius:16px;padding:16px;width:min(520px,100%);max-height:92vh;overflow:auto;color:#fff;direction:rtl}
 #pjm button{border:0;border-radius:12px;background:#2a3a57;color:#fff;padding:11px 16px;font-size:15px;font-weight:700;margin:2px}
 #pjm button.g{background:#0f766e}
+#pj details.fd{margin:6px 0}#pj details.fd>summary{cursor:pointer;list-style:none;background:#e9e4d6;color:#3b3526;border-radius:14px;padding:10px 12px;font-weight:700;font-size:14px}#pj details.fd>summary::-webkit-details-marker{display:none}#pj details.fd>summary small{color:#8a7f66;font-weight:600}#pj .fi{margin:6px 14px 0 0;padding-right:8px;border-right:2px solid #d9d2bd}
 #pjm label{display:block;font-size:13px;color:#9fb3c8;margin-top:8px}
 #pjm select,#pjm textarea,#pjm input{width:100%;background:#0b1220;color:#fff;border:1px solid #34476a;border-radius:10px;padding:10px;font-size:15px;margin:4px 0;font-family:inherit}
 #pjm .st{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}#pjm .st div{background:#fff;border-radius:10px;padding:6px;text-align:center;color:#000;font-size:12px;cursor:pointer}#pjm .st img{max-width:100%;max-height:70px}`;
@@ -209,9 +211,9 @@ function modal(html) {
 /* ---------- ربط الفولدرات (الكمبيوتر فقط) ---------- */
 const SECN = { ref: 'مراجع', in: 'مدخلات', out: 'مخرجات', ipc: 'مستخلصات', boq: 'جداول كميات', drw: 'مخططات', mat: 'مواد', rep: 'تقارير' };
 const pname = pid => (D.projects.find(x => x.id === pid) || {}).name || pid;
-async function mirrorOne(pid, sec, name, id, buf) {
+async function mirrorOne(pid, sec, name, id, buf, sub) {
   if (!DT) return;
-  try { await DT.write(pid, pname(pid), SEC_K(sec), name, buf); mirrored.add(id); api.kvSet('pj:mir', [...mirrored]); } catch (e) { }
+  try { await DT.write(pid, pname(pid), SEC_K(sec), name, buf, sub); mirrored.add(id); api.kvSet('pj:mir', [...mirrored]); } catch (e) { }
 }
 const SEC_K = sec => SECN[sec];
 const ALIAS = { 'عقد': 'ref', 'العقد': 'ref', 'مواصفات': 'ref', 'مراجع': 'ref', 'مدخلات': 'in', 'مخرجات': 'out', 'مستخلصات': 'ipc', 'جداول كميات': 'boq', 'كميات': 'boq', 'مخططات': 'drw', 'رسومات': 'drw', 'مواد': 'mat', 'اعتماد مواد': 'mat', 'تقارير': 'rep' };
@@ -236,16 +238,16 @@ async function folderSync(quiet) {
     if (!(await DT.getRoot())) return;
     for (const p of D.projects) {
       const F = D.files[p.id]; if (!F) continue;
-      for (const sec of SECS) for (const f of F[sec]) if (!mirrored.has(f.id)) { const b = await api.kvGet('pjf:' + f.id); if (b) await mirrorOne(p.id, sec, f.name, f.id, b); }
+      for (const sec of SECS) for (const f of F[sec]) if (!mirrored.has(f.id)) { const b = await api.kvGet('pjf:' + f.id); if (b) await mirrorOne(p.id, sec, f.name, f.id, b, f.p); }
       const list = await DT.scan(p.id, p.name);
       for (const it of list) {
         const sec = classify(it.sec, it.name); if (!sec) continue;
-        const ex = F[sec].find(x => x.name === it.name);
+        const dir = dirOf(ALIAS[(it.sec || '').trim()] ? it.rel.split(/[\\/]+/).slice(1).join('/') : it.rel), ex = F[sec].find(x => x.name === it.name && (x.p || '') === dir);
         if (ex && (ex.size === it.size || it.mtime <= ex.t + 3000)) continue;
         const buf = await DT.read(p.id, p.name, it.rel); if (!buf) continue;
         const id = uid(); await api.kvSet('pjf:' + id, buf);
         if (ex) { api.kvSet('pjf:' + ex.id, null); bury(ex.id); F[sec].splice(F[sec].indexOf(ex), 1); }
-        F[sec].push({ id, name: it.name, size: buf.byteLength, type: /\.pdf$/i.test(it.name) ? 'application/pdf' : /\.(png|jpe?g)$/i.test(it.name) ? 'image/' + (/png$/i.test(it.name) ? 'png' : 'jpeg') : /\.(xlsx|xls)$/i.test(it.name) ? 'application/vnd.ms-excel' : /\.(dxf|dwg)$/i.test(it.name) ? 'application/acad' : 'text/plain', t: Date.now() });
+        F[sec].push({ id, name: it.name, size: buf.byteLength, type: /\.pdf$/i.test(it.name) ? 'application/pdf' : /\.(png|jpe?g)$/i.test(it.name) ? 'image/' + (/png$/i.test(it.name) ? 'png' : 'jpeg') : /\.(xlsx|xls)$/i.test(it.name) ? 'application/vnd.ms-excel' : /\.(dxf|dwg)$/i.test(it.name) ? 'application/acad' : 'text/plain', t: Date.now(), ...(dir ? { p: dir } : {}) });
         mirrored.add(id); imp++;
       }
     }
@@ -258,6 +260,17 @@ async function pickRootFlow() {
 }
 
 /* ---------- screens ---------- */
+const openDirs = new Set();
+function rowHtml(f) { return `<div class="rw"><span>${isPdf(f) ? '📄' : /\.(dxf|dwg)$/i.test(f.name) ? '📐' : /image/.test(f.type) ? '🖼' : /sheet|excel|csv|xls/i.test(f.type + f.name) ? '📊' : '📝'} ${esc(f.name)}<br><small>${sizeTxt(f.size)} • ${new Date(f.t).toLocaleDateString('ar-SA')}</small></span>
+   ${isPdf(f) ? `<button data-o="${f.id}">فتح</button>` : `<button data-sh="${f.id}">📤 فتح</button>`}${['in', 'mat', 'drw'].includes(cur.sec) && isPdf(f) ? `<button class="b" data-rv="${f.id}">🤖 راجع</button>` : ''}${cur.sec === 'drw' && /\.dxf$/i.test(f.name) ? `<button class="b" data-dr="${f.id}">🤖 راجع المخطط</button>` : ''}${(cur.sec === 'out' || cur.sec === 'rep') && isPdf(f) ? `<button data-sh="${f.id}">📤</button>` : ''}<button class="r" data-d="${f.id}">🗑</button></div>`; }
+function tree(L) {
+  const T = { f: [], d: {} };
+  for (const f of L) { let n = T; for (const seg of String(f.p || '').split('/').filter(Boolean)) n = n.d[seg] || (n.d[seg] = { f: [], d: {} }); n.f.push(f); }
+  const cnt = n => n.f.length + Object.values(n.d).reduce((a, x) => a + cnt(x), 0);
+  const draw = (n, path) => Object.keys(n.d).sort((a, b) => a.localeCompare(b, 'ar')).map(k => { const pp = path + '/' + k, key = cur.pid + '|' + cur.sec + '|' + pp; return `<details class="fd" data-fk="${esc(key)}"${openDirs.has(key) ? ' open' : ''}><summary>📁 ${esc(k)} <small>(${cnt(n.d[k])})</small></summary><div class="fi">${draw(n.d[k], pp)}${n.d[k].f.map(rowHtml).join('')}</div></details>`; }).join('');
+  return draw(T, '') + T.f.map(rowHtml).join('');
+}
+
 let cur = { pid: null, sec: 'in' };
 const SEC = { ref: '📚 المراجع والعقد', in: '📥 المدخلات', out: '📤 المخرجات', ipc: '💰 المستخلصات', boq: '📊 جداول الكميات', drw: '📐 المخططات', mat: '🧱 المواد', rep: '📝 التقارير' };
 const SEC_HELP = { ref: 'العقد والمواصفات والمخططات المعتمدة والكود — الذكاء بيراجع وبيكتب التقارير على أساسها.', in: 'تقارير ومخططات المقاول اللي عاوز تراجعها.', out: 'الملفات المراجَعة والمعدّلة (بتتحفظ هنا تلقائي).', ipc: 'المستخلصات الشهرية والنهائية (PDF أو Excel).', boq: 'جداول الكميات (BOQ) — PDF أو Excel.', drw: 'المخططات: PDF أو AutoCAD. الأفضل DXF لأن البرنامج يقدر يقراه ويستخرج منه الطبقات والبلوكات والنصوص والأطوال (DWG بيتخزن بس ومش مقروء، صدّره DXF).', mat: 'طلبات اعتماد المواد (Material Submittals) ومواصفاتها وكتالوجاتها — اضغط 🤖 راجع علشان يتراجع على المواصفات والكميات والمخططات.', rep: 'التقارير اللي بيولّدها البرنامج، وأي تقرير تحط فيه بنفسك.' };
@@ -282,8 +295,7 @@ function project(pid, sec) {
   <button class="b" data-rp="1" style="width:100%;margin-bottom:8px">📝 اعمل تقرير عن المشروع</button>
   ${DT ? '<div class="rw" id="pjfold"><span>📁 <small id="pjpath">…</small></span><button data-h="fopen">فتح</button><button data-h="fpick" class="g">📁 اختيار فولدر المشروع</button><button data-h="fscan">🔄</button></div>' : ''}
   <div style="display:flex;gap:8px;margin-bottom:10px"><button class="g" data-up="1" style="flex:1">＋ رفع ملفات</button><button class="b" data-fd="1" style="flex:1">📂 رفع فولدر كامل</button></div>
-  ${L.length ? L.map(f => `<div class="rw"><span>${isPdf(f) ? '📄' : /\.(dxf|dwg)$/i.test(f.name) ? '📐' : /image/.test(f.type) ? '🖼' : /sheet|excel|csv|xls/i.test(f.type + f.name) ? '📊' : '📝'} ${esc(f.name)}<br><small>${sizeTxt(f.size)} • ${new Date(f.t).toLocaleDateString('ar-SA')}</small></span>
-   ${isPdf(f) ? `<button data-o="${f.id}">فتح</button>` : `<button data-sh="${f.id}">📤 فتح</button>`}${['in', 'mat', 'drw'].includes(cur.sec) && isPdf(f) ? `<button class="b" data-rv="${f.id}">🤖 راجع</button>` : ''}${cur.sec === 'drw' && /\.dxf$/i.test(f.name) ? `<button class="b" data-dr="${f.id}">🤖 راجع المخطط</button>` : ''}${(cur.sec === 'out' || cur.sec === 'rep') && isPdf(f) ? `<button data-sh="${f.id}">📤</button>` : ''}<button class="r" data-d="${f.id}">🗑</button></div>`).join('') : '<div class="sm">لا يوجد ملفات بعد.</div>'}</div>
+  ${L.length ? tree(L) : '<div class="sm">لا يوجد ملفات بعد.</div>'}</div>
   <input type="file" id="pjup" multiple hidden><input type="file" id="pjfd" webkitdirectory multiple hidden>`;
   root.querySelector('[data-h=back]').onclick = home;
   if (DT) {
@@ -295,6 +307,7 @@ function project(pid, sec) {
   root.querySelector('[data-h=ren]').onclick = async () => { const r = await modal(`<label>اسم المشروع</label><input name="n" type="text" value="${esc(p.name)}"><button class="g" data-ok>حفظ</button><button data-x="">إلغاء</button>`); if (r && r.n.trim()) { p.name = r.n.trim(); p.t = Date.now(); await save(); project(pid); } };
   root.querySelector('[data-h=del]').onclick = async () => { if (confirm('حذف المشروع «' + p.name + '» وكل ملفاته؟')) { for (const k of SECS) for (const f of D.files[pid][k]) api.kvSet('pjf:' + f.id, null); bury(pid); for (const k of SECS) D.files[pid][k].forEach(f => bury(f.id)); D.projects = D.projects.filter(x => x.id !== pid); delete D.files[pid]; await save(); home(); } };
   root.querySelectorAll('[data-s]').forEach(b => b.onclick = () => project(pid, b.dataset.s));
+  root.querySelectorAll('details.fd').forEach(d => d.addEventListener('toggle', () => { const k = d.dataset.fk; d.open ? openDirs.add(k) : openDirs.delete(k); }));
   const up = root.querySelector('#pjup'); up.accept = '';
   root.querySelector('[data-up]').onclick = () => up.click();
   const fd = root.querySelector('#pjfd'), fdb = root.querySelector('[data-fd]');
@@ -317,7 +330,7 @@ function project(pid, sec) {
           api.toast('رفع ' + n + '/' + fl.length + ' — ' + f.name.slice(0, 22) + ' ' + Math.round(got * 100 / f.size) + '%');
         }
         if (got < f.size) throw new Error('short');
-        await addBytes(pid, cur.sec, f.name, u.buffer, '');
+        await addBytes(pid, cur.sec, f.name, u.buffer, '', f.dir || '');
         await save();
       } catch (e) { bad++; }
     }

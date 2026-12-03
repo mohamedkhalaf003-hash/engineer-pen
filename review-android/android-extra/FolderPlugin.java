@@ -35,14 +35,14 @@ public class FolderPlugin extends Plugin {
                 if (c != null && c.moveToFirst()) name = c.getString(0);
             }
             JSArray files = new JSArray();
-            walk(tree, rootId, files, 0);
+            walk(tree, rootId, files, 0, name);
             JSObject o = new JSObject();
             o.put("name", name); o.put("files", files);
             call.resolve(o);
         } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
     }
 
-    private void walk(Uri tree, String docId, JSArray out, int depth) {
+    private void walk(Uri tree, String docId, JSArray out, int depth, String dir) {
         if (depth > 8 || out.length() > 2000) return;
         Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId);
         try (Cursor c = getContext().getContentResolver().query(kids, new String[]{
@@ -51,9 +51,9 @@ public class FolderPlugin extends Plugin {
             if (c == null) return;
             while (c.moveToNext()) {
                 String id = c.getString(0), nm = c.getString(1), mime = c.getString(2);
-                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) { walk(tree, id, out, depth + 1); continue; }
+                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) { walk(tree, id, out, depth + 1, dir + "/" + nm); continue; }
                 JSObject f = new JSObject();
-                f.put("name", nm); f.put("size", c.getLong(3));
+                f.put("name", nm); f.put("size", c.getLong(3)); f.put("dir", dir);
                 f.put("uri", DocumentsContract.buildDocumentUriUsingTree(tree, id).toString());
                 out.put(f);
             }
