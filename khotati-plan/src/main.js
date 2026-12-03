@@ -188,6 +188,28 @@ function workMini(key) {
 function workItem(w) {
   return `<div class="ar wi${w.done ? ' dn2' : ''}"><button class="ak" data-wd="${w.id}">${w.done ? '✔' : '○'}</button><div class="wb"><span>${w.pri ? '‼ ' : ''}${esc(w.t)}</span>${w.proj ? `<em class="wp">${esc(w.proj)}</em>` : ''}</div>${w.min != null ? `<b>${fmMin(w.min)}</b>` : ''}<button class="wx" data-we="${w.id}" title="تعديل">✎</button><button class="wx" data-wx="${w.id}" title="حذف">✕</button></div>`;
 }
+/* وقت الضغط 8:45 ص – 12:00 م: يفضّي وقت الصلوات ويوزّع الشغل */
+const PK = [525, 720], PDUR = 30, PRAY = 20;
+function prayBusy(d) { return prayers(d).filter(x => x[0] !== 'الشروق').map(x => [m2(x[1]), m2(x[1]) + PRAY, x[0]]).filter(b => b[1] > PK[0] && b[0] < PK[1]); }
+function peakPlan(key) {
+  const d = parse(key), L = wList(key), busy = prayBusy(d).map(b => [b[0], b[1]]);
+  L.forEach(w => { if (w.auto) { w.min = null; delete w.auto; } });
+  L.filter(w => w.min != null && !w.done).forEach(w => busy.push([w.min, w.min + PDUR]));
+  busy.sort((a, b) => a[0] - b[0]);
+  const free = (st, du) => busy.every(b => st + du <= b[0] || st >= b[1]);
+  let n = 0;
+  wSort(L).filter(w => w.min == null && !w.done).sort((a, b) => (b.pri || 0) - (a.pri || 0)).forEach(w => {
+    for (let st = PK[0]; st + PDUR <= PK[1]; st += 5) if (free(st, PDUR)) { w.min = st; w.auto = 1; busy.push([st, st + PDUR]); n++; break; }
+  });
+  return n;
+}
+function peakH(key) {
+  const d = parse(key), L = wList(key), rows = [];
+  prayBusy(d).forEach(b => rows.push({ m: b[0], h: `<div class="pk pr"><span class="tm">${fm(b[0])} – ${fm(b[1])}</span><b>🕌 صلاة ${b[2]} (مخصومة من الشغل)</b></div>` }));
+  L.filter(w => w.min != null && w.min >= PK[0] && w.min < PK[1]).forEach(w => rows.push({ m: w.min, h: `<div class="pk${w.done ? ' dn2' : ''}"><span class="tm">${fm(w.min)} – ${fm(w.min + PDUR)}</span><b>${w.pri ? '‼ ' : ''}${esc(w.proj ? w.proj + ': ' : '')}${esc(w.t)}</b><button class="ak" data-wd="${w.id}">${w.done ? '✔' : '○'}</button></div>` }));
+  const out = L.filter(w => w.min == null && !w.done).length;
+  return `<div class="card"><div class="th"><b>⚡ وقت الضغط</b><small>8:45 ص – 12:00 م</small></div>${rows.sort((a, b) => a.m - b.m).map(r => r.h).join('') || '<div class="sm">لسه ما فيش شغل في الفترة دي</div>'}${out ? `<div class="sm">${out} بند ما اتسعش في وقت الضغط وفضل تحت.</div>` : ''}<button class="nb" data-wplan="1">🔄 أعد توزيع الشغل على وقت الضغط</button></div>`;
+}
 function vWork() {
   const d = parse(cur), di = dIdx(d), isToday = cur === iso(new Date()), L = wSort(wList(cur)), dn = L.filter(w => w.done).length, carry = carryList(cur);
   const timed = L.filter(w => w.min != null), un = L.filter(w => w.min == null), pct = L.length ? Math.round(dn * 100 / L.length) : 0;
@@ -196,10 +218,12 @@ function vWork() {
 <div class="dn"><button data-nav="-1">‹</button><div><b>${DAYS[di]}</b><small>${fmt(d)}${isToday ? ' • اليوم' : ''}</small></div><button data-nav="1">›</button></div>
 ${isToday ? '' : '<button class="tdy" data-nav="0">العودة لليوم</button>'}
 <div class="card hero"><div class="ring ${L.length ? rcls(pct) : ''}" style="--p:${pct}"><span>${pct}%</span></div><div><b>💼 شغل اليوم</b><div class="sm">${L.length ? `${dn} من ${L.length} خلصت` : 'اكتب شغل اليوم تحت وهيترتّب'}</div></div></div>
+${peakH(cur)}
 <div class="card"><b>➕ أضف شغل اليوم</b>
+<button class="nb" id="wmic" data-wmic="1">🎙 املي بصوتك</button><div class="sm" id="wmicst">اضغط الميك وقول شغلك بالترتيب، وكل «بعدين» أو «وكمان» أو وقفة بتفصل بند. لو الجهاز ما بيدعمش الميك هنا، استخدم ميك الكيبورد داخل الخانة.</div>
 <textarea id="wtxt" rows="5" placeholder="سطر لكل بند. مثال:&#10;8:00 ص مدن: مراجعة طلب اعتماد مواد&#10;بنيان نجد: رد على استفسار المقاول !&#10;10:30 اجتماع موقع الصندوق&#10;مراجعة مخطط فيلا عوض"></textarea>
 <div class="sm">الوقت أولًا (اختياري) • اسم المشروع بيتعرف لوحده أو اكتبه قبل نقطتين • «!» أو «عاجل» يرفعه لفوق • تقدر تلصق من واتساب أو من هنا.</div>
-<button class="nb" data-wadd="1">رتّب وأضف</button></div>
+<button class="nb" data-wadd="1">رتّب وأضف ووزّع على وقت الضغط</button></div>
 ${carry.length ? `<div class="card wc"><b>↪ شغل مرحّل (لسه ما خلصش)</b>${carry.map(w => `<div class="ar"><div class="wb"><span>${esc(w.t)}</span>${w.proj ? `<em class="wp">${esc(w.proj)}</em>` : ''}<small>من ${fmt(parse(w.from))}</small></div><button class="nb" data-wc="${w.from}|${w.id}">نقل لليوم</button></div>`).join('')}<button class="nb" data-wc="all">نقل الكل لليوم</button></div>` : ''}
 ${timed.length ? `<div class="card"><b>⏰ بمواعيد</b>${timed.map(workItem).join('')}</div>` : ''}
 ${Object.keys(byP).map(p => `<div class="card"><b>📋 ${esc(p)}</b>${byP[p].map(workItem).join('')}</div>`).join('')}
@@ -209,9 +233,21 @@ function workSummary(key) {
   const L = wSort(wList(key)); if (!L.length) return '';
   return `💼 شغل ${fmt(parse(key))}\n` + L.map(w => `${w.done ? '✔' : '○'} ${w.min != null ? fmMin(w.min) + ' ' : ''}${w.proj ? w.proj + ': ' : ''}${w.t}${w.pri ? ' ‼' : ''}`).join('\n');
 }
+function voice() {
+  const R = window.SpeechRecognition || window.webkitSpeechRecognition, st = $('#wmicst'), ta = $('#wtxt');
+  if (!R) { toast('الميك الداخلي مش متاح هنا، استخدم ميك الكيبورد'); ta.focus(); return; }
+  if (window.__rec) { try { window.__rec.stop(); } catch (e) {} return; }
+  const r = new R(); window.__rec = r; r.lang = 'ar-EG'; r.continuous = true; r.interimResults = false;
+  r.onresult = e => { let x = ''; for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) x += e.results[i][0].transcript + ' '; x = x.replace(/\s*(بعدين|وكمان|كمان|ثم|التالي)\s+/g, '\n'); ta.value = (ta.value ? ta.value.replace(/\s+$/, '') + '\n' : '') + x.trim(); };
+  r.onend = () => { window.__rec = null; const b = $('#wmic'); if (b) b.textContent = '🎙 املي بصوتك'; if (st) st.textContent = 'تمام. راجع النص واضغط «رتّب وأضف».'; };
+  r.onerror = () => { toast('الميك مش شغال، جرّب ميك الكيبورد'); };
+  try { r.start(); $('#wmic').textContent = '⏹ إيقاف التسجيل'; st.textContent = 'بسمعك… اتكلم.'; } catch (e) { window.__rec = null; }
+}
 function workClick(t) {
   const d = t.dataset;
-  if (t.hasAttribute('data-wadd')) { const ta = $('#wtxt'), L = parseWork(ta.value); if (!L.length) { toast('اكتب شغل اليوم الأول'); return true; } S.work[cur] = (S.work[cur] || []).concat(L); save(); render(); sched(); toast('✔ اتضاف ' + L.length + ' بند'); return true; }
+  if (t.hasAttribute('data-wadd')) { const ta = $('#wtxt'), L = parseWork(ta.value); if (!L.length) { toast('اكتب شغل اليوم الأول'); return true; } S.work[cur] = (S.work[cur] || []).concat(L); const pn = peakPlan(cur); save(); render(); sched(); toast('✔ اتضاف ' + L.length + ' بند، ' + pn + ' اتوزّعوا على وقت الضغط'); return true; }
+  if (t.hasAttribute('data-wplan')) { const pn = peakPlan(cur); save(); render(); sched(); toast('اتوزّع ' + pn + ' بند'); return true; }
+  if (t.hasAttribute('data-wmic')) { voice(); return true; }
   if (d.wd) { const w = wList(cur).find(x => x.id === d.wd); if (w) { w.done = !w.done; save(); render(); } return true; }
   if (d.wx) { S.work[cur] = wList(cur).filter(x => x.id !== d.wx); if (!S.work[cur].length) delete S.work[cur]; save(); render(); sched(); return true; }
   if (d.we) { const w = wList(cur).find(x => x.id === d.we); if (w) { S.work[cur] = wList(cur).filter(x => x.id !== d.we); if (!S.work[cur].length) delete S.work[cur]; save(); render(); const ta = $('#wtxt'); ta.value = (w.min != null ? fmMin(w.min) + ' ' : '') + (w.proj ? w.proj + ': ' : '') + w.t + (w.pri ? ' !' : ''); ta.focus(); } return true; }
@@ -244,14 +280,17 @@ function daySched(d) {
   info('i_end', 1230, 1245, '✅', 'مراجعة وتسجيل إنجاز اليوم (نهاية اليوم 8:30 م)');
   return rows.sort((x, y) => x.from - y.from || (x.info ? -1 : 1));
 }
-function rowH(r, i, t, di) {
-  const tm = `<span class="tm">${fm(r.from)}<br>${fm(r.to)}</span>`, no = `<b class="no">${i + 1}</b>`;
-  if (r.info) return `<div class="tr inf">${no}${tm}<div class="tt"><b>${r.ic} ${r.t}</b></div></div>`;
+const ACT = ['walk', 'gym'];
+function apptH(r, i) {
+  const it = r.info ? null : ITEMS.find(x => x.k === r.k);
+  return `<div class="ap${r.info ? ' inf' : ''}"><b class="no">${i + 1}</b><span class="tm">${fm(r.from)} – ${fm(r.to)}</span><span class="ti">${r.info ? r.ic + ' ' + r.t : it.ic + ' ' + it.t}</span></div>`;
+}
+function doneH(r, t, di) {
   const it = ITEMS.find(x => x.k === r.k), v = (t.s || {})[r.k], nt = (t.rn || {})[r.k] || '', ex = extra(it, di, cur, t);
-  return `<div class="tr ${v ? 'd' + ST.indexOf(v) : ''}">${no}${tm}<div class="tt"><b>${it.ic} ${it.t}</b><small>${esc(it.plan(PLAN[di]) || '—')}</small></div><div class="ln"><div class="chs" data-item="${r.k}">${chips(v, 'data-set')}</div><input class="rn" data-rn="${r.k}" placeholder="ملاحظات / نسبة 70%" value="${esc(nt)}"></div>${ex ? `<details class="dt"><summary>تفاصيل</summary>${ex}</details>` : ''}</div>`;
+  return `<div class="dn3 ${v ? 'd' + ST.indexOf(v) : ''}"><div class="dh"><b>${it.ic} ${it.t}</b><span class="tm">${fm(r.from)} – ${fm(r.to)}</span></div><small>${esc(it.plan(PLAN[di]) || '—')}</small><div class="chs" data-item="${r.k}">${chips(v, 'data-set')}</div><input class="rn" data-rn="${r.k}" placeholder="اكتب ملاحظتك أو نسبة الإنجاز مثل 70%" value="${esc(nt)}">${ex ? `<details class="dt"><summary>تفاصيل</summary>${ex}</details>` : ''}</div>`;
 }
 function vToday() {
-  const d = parse(cur), di = dIdx(d), p = PLAN[di], t = S.track[cur] || { s: {}, n: '' };
+  const d = parse(cur), SC_ = daySched(d), di = dIdx(d), p = PLAN[di], t = S.track[cur] || { s: {}, n: '' };
   const pct = dayPct(cur), y = iso(addDays(d, -1)), yp = dayPct(y);
   const isToday = cur === iso(new Date());
   const sites = [p.s1 && `🏢 زيارة موقع (الشركة): <b>${esc(p.s1)}</b>`, p.s2 && `🛠 إشراف موقع (شغل خاص): <b>${esc(p.s2)}</b>`].filter(Boolean);
@@ -266,7 +305,9 @@ ${notifBanner()}${syncBanner()}
 ${sites.length ? `<div class="card sites">${sites.join('<br>')}</div>` : ''}
 ${workMini(cur)}
 ${actCard(cur)}
-<div class="card tl"><div class="th"><b>🗓 جدول اليوم</b><small>من الفجر إلى 8:30 م</small></div>${daySched(d).map((r, i) => rowH(r, i, t, di)).join('')}${di === 6 ? '<div class="sm">الجمعة: المهام الفنية والشغل الخاص والعلم والتفريغ والمحتوى غير مطلوبة.</div>' : ''}</div>
+<div class="card tl"><div class="th"><b>📅 قائمة المواعيد</b><small>من الفجر إلى 8:30 م</small></div>${SC_.map((r, i) => apptH(r, i)).join('')}</div>
+<div class="card tl"><div class="th"><b>✅ قائمة الإنجاز</b><small>اضغط الحالة واكتب ملاحظتك تحتها</small></div>${SC_.filter(r => !r.info && !ACT.includes(r.k)).map(r => doneH(r, t, di)).join('') || '<div class="sm">لا مهام اليوم</div>'}${di === 6 ? '<div class="sm">الجمعة: المهام الفنية والشغل الخاص والعلم والتفريغ والمحتوى غير مطلوبة.</div>' : ''}</div>
+<div class="card tl"><div class="th"><b>🏋 قائمة الجيم والنشاط</b></div>${SC_.filter(r => ACT.includes(r.k)).map(r => doneH(r, t, di)).join('')}</div>
 <div class="card"><b>ملاحظات اليوم</b><textarea id="note" rows="3" placeholder="اكتب ملاحظاتك…">${esc(t.n || '')}</textarea></div>`;
 }
 
