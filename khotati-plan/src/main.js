@@ -6,6 +6,26 @@ import { Browser } from '@capacitor/browser';
 import DATA0 from './data.json';
 import { CITIES, times as ptimes } from './prayer.js';
 import { parseWorkbook } from './xl.js';
+import * as pdfjs from 'pdfjs-dist/build/pdf.min.mjs';
+import workerText from './worker.js';
+let _pw = 0; const pdfInit = () => { if (!_pw) { pdfjs.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([workerText], { type: 'text/javascript' })); _pw = 1; } };
+const BUILD = typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev';
+async function readPdf(buf) {
+  pdfInit(); const pdf = await pdfjs.getDocument({ data: buf, useSystemFonts: true, disableFontFace: true }).promise, pages = [];
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const tc = await (await pdf.getPage(n)).getTextContent(), rows = [];
+    tc.items.forEach(it => { if (!it.str.trim()) return; const y = Math.round(it.transform[5] / 3); let r = rows.find(q => q.y === y); if (!r) rows.push(r = { y, a: [] }); r.a.push({ x: it.transform[4], s: it.str }); });
+    pages.push(rows.sort((a, b) => b.y - a.y).map(r => r.a.sort((a, b) => a.x - b.x).map(z => z.s).join(' ').replace(/\s+/g, ' ').trim()).join('\n'));
+  }
+  return pages;
+}
+function pdfRows(pages) {
+  const out = [], re = /(\d{1,2})[:.](\d{2})\s*([صم])?\s*[-–—~إلىالي]+\s*(\d{1,2})[:.](\d{2})\s*([صم])?/;
+  const cv = (h, m, ap, ref) => { h = +h; m = +m; if (ap === 'م' && h < 12) h += 12; if (ap === 'ص' && h === 12) h = 0; if (!ap && ref != null && h < 12 && h * 60 + m < ref) h += 12; return h * 60 + m; };
+  normD(pages.join('\n')).split('\n').forEach(l => { const m = re.exec(l); if (!m) return; const f = cv(m[1], m[2], m[3]), e = cv(m[4], m[5], m[6] || m[3], f); const t = l.replace(re, '').replace(/^[\s:\-–—|•*.]+|[\s:\-–—|•*.]+$/g, '').trim(); if (t && e > f && e <= 1440) out.push({ from: f, to: e, t: t.slice(0, 80) }); });
+  return out;
+}
+const itemOf = r => r.pdf ? { k: r.k, ic: '📄', t: r.t, plan: () => '' } : ITEMS.find(x => x.k === r.k);
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -277,16 +297,17 @@ function daySched(d) {
   info('i_mag', mg, mg + 20, '🕌', 'صلاة المغرب');
   info('i_isha', ish, ish + 20, '🕌', 'صلاة العشاء');
   add('nawafil', ish + 20, ish + 60);
+  (S.set.pdfRows || []).forEach((q, i) => rows.push({ k: 'pdf' + i, from: q.from, to: q.to, pdf: 1, t: q.t }));
   info('i_end', 1230, 1245, '✅', 'مراجعة وتسجيل إنجاز اليوم (نهاية اليوم 8:30 م)');
   return rows.sort((x, y) => x.from - y.from || (x.info ? -1 : 1));
 }
 const ACT = ['walk', 'gym'];
 function apptH(r, i) {
-  const it = r.info ? null : ITEMS.find(x => x.k === r.k);
+  const it = r.info ? null : itemOf(r);
   return `<div class="ap${r.info ? ' inf' : ''}"><b class="no">${i + 1}</b><span class="tm">${fm(r.from)} – ${fm(r.to)}</span><span class="ti">${r.info ? r.ic + ' ' + r.t : it.ic + ' ' + it.t}</span></div>`;
 }
 function doneH(r, t, di) {
-  const it = ITEMS.find(x => x.k === r.k), v = (t.s || {})[r.k], nt = (t.rn || {})[r.k] || '', ex = extra(it, di, cur, t);
+  const it = itemOf(r), v = (t.s || {})[r.k], nt = (t.rn || {})[r.k] || '', ex = extra(it, di, cur, t);
   return `<div class="dn3 ${v ? 'd' + ST.indexOf(v) : ''}"><div class="dh"><b>${it.ic} ${it.t}</b><span class="tm">${fm(r.from)} – ${fm(r.to)}</span></div><small>${esc(it.plan(PLAN[di]) || '—')}</small><div class="chs" data-item="${r.k}">${chips(v, 'data-set')}</div><input class="rn" data-rn="${r.k}" placeholder="اكتب ملاحظتك أو نسبة الإنجاز مثل 70%" value="${esc(nt)}">${ex ? `<details class="dt"><summary>تفاصيل</summary>${ex}</details>` : ''}</div>`;
 }
 function vToday() {
@@ -524,7 +545,7 @@ function buildList(back = 0) {
       const p = PLAN[di];
       add(base + 31, atT(d, 8, 30), '📊 مراجعة إنجاز أمس', `إنجاز أمس: ${dayPct(iso(addDays(d, -1)))}%`, 'plan');
       add(base + 38, new Date(pp('الشروق').getTime() + 20 * 6e4), '🕌 صلاة الضحى', '4 ركعات', 'plan');
-      daySched(d).forEach((r, i) => { if (r.info || r.k === 'adhkar' || i > 19) return; const it = ITEMS.find(x => x.k === r.k); if (!it) return; addT(base + 600 + i, atT(d, Math.floor(r.from / 60), r.from % 60), it.ic + ' ' + it.t, (it.plan(p) || '') + ' • ' + fm(r.from) + ' – ' + fm(r.to)); });
+      daySched(d).forEach((r, i) => { if (r.info || r.k === 'adhkar' || i > 24) return; const it = itemOf(r); if (!it) return; addT(base + 600 + i, atT(d, Math.floor(r.from / 60), r.from % 60), it.ic + ' ' + it.t, (it.plan(p) || '') + ' • ' + fm(r.from) + ' – ' + fm(r.to)); });
     }
     if (N.log) add(base + 40, atT(d, 20, 30), '✅ سجّل إنجاز اليوم', 'افتح خطتي وحدّد تم / جزئي / لم يتم', 'plan');
     if (N.acts !== false) wList(key).forEach((w, i) => { if (w.min == null || w.done || i > 60) return; addT(base + 500 + i, atT(d, Math.floor(w.min / 60), w.min % 60), '💼 ' + w.t, w.proj || 'شغل اليوم'); });
@@ -764,9 +785,14 @@ ${Capacitor.isNativePlatform() ? '<div class="sm">لو التنبيهات تتأ
 <b>📊 ملف الإكسل</b>
 <button class="big" id="xl">📊 إضافة / تحديث ملف الإكسل (xlsx)</button>
 <div class="sm">${S.xl ? 'آخر ملف: ' + esc(S.xl.name) + ' — ' + esc(new Date(S.xl.at).toLocaleDateString(LOC)) + '<br>' : ''}اختر ملف الخطة المحدّث في أي وقت: يتحدّث الجدول الأسبوعي والكتب والمحتوى والجدول الزمني تلقائيًا، وبياناتك ومتابعتك لا تُمسح.</div>
+<b>📄 ملف PDF</b>
+<button class="big" id="pdfb">📄 رفع ملف PDF (جدول أو خطة)</button><input type="file" id="fpdf" accept=".pdf,application/pdf" hidden>
+<div class="sm">${S.pdf ? 'آخر ملف: ' + esc(S.pdf.name) + ' • ' + S.pdf.pages.length + ' صفحة • ' + (S.set.pdfRows || []).length + ' موعد معتمد<br>' : ''}أي سطر فيه «من – إلى» (مثل 9:00 – 10:30 مراجعة) يتحول لموعد في جدول اليوم، بعد ما توافق على القائمة. الإكسل والـPDF يشتغلوا سوا.</div>
+${S.pdf ? `<button class="big s" id="pdfv">👁 عرض النص المقروء / اختيار المواعيد</button>${(S.set.pdfRows || []).length ? '<button class="big s" id="pdfx">🗑 إلغاء مواعيد الـPDF</button>' : ''}` : ''}
 <b>🔗 الربط بين الجوال والكمبيوتر</b>
 ${S.sync ? `<div class="sm">✅ مربوط — أي تغيير يظهر على الجهاز الآخر تلقائيًا${SY.last ? ' • آخر مزامنة ' + hm(new Date(SY.last)) : ''}${SY.err ? '<br>⚠️ ' + esc(SY.err) : ''}</div><button class="big s" id="sy">🔄 مزامنة الآن</button><button class="big s" id="su">فك الربط عن هذا الجهاز</button>` : `<div class="sm">خطوة واحدة على كل جهاز: ١) اضغط الزر الأول لإنشاء مفتاح (اختر «No expiration» وتأكد أن «gist» فقط مفعّل) ٢) انسخ المفتاح والصقه هنا ٣) اضغط ربط. استخدم <b>نفس المفتاح</b> على الجهازين. البيانات مشفّرة قبل رفعها.</div><button class="big s" id="sk">🔑 صفحة إنشاء المفتاح</button><input id="st" class="bn" placeholder="الصق المفتاح هنا (ghp_…)" autocomplete="off" spellcheck="false"><button class="big s" id="sp">📋 لصق من الحافظة</button><button class="big" id="sl">🔗 ربط هذا الجهاز</button>`}
 <b>🔄 التحديث</b>
+<div class="sm">النسخة المثبتة عندك: <b>${esc(BUILD)}</b> — لو الرقم قديم يبقى التحديث ما اتثبتش.</div>
 <button class="big s" id="up">⬇️ البحث عن نسخة جديدة (يحتاج إنترنت)</button>
 <button class="big s" id="ip">📋 استيراد ملف الخطة المحدّثة (plan.json)</button>
 <button class="big s" id="ep">📤 تصدير ملف الخطة الحالية</button>
@@ -793,6 +819,10 @@ ${S.sync ? `<div class="sm">✅ مربوط — أي تغيير يظهر على �
   $('#gps').onclick = () => { navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => { S.set.lat = p.coords.latitude; S.set.lng = p.coords.longitude; S.set.city = 'gps'; save(); render(); sched(); openSheet(); toast('تم تحديد موقعك'); }, () => toast('تعذر تحديد الموقع — فعّل الموقع وصلاحيته'), { timeout: 15000 }) : toast('الموقع غير متاح'); };
   $('#up').onclick = checkUpdate;
   $('#xl').onclick = () => $('#fx').click();
+  $('#pdfb').onclick = () => $('#fpdf').click();
+  $('#fpdf').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { toast('بقرأ الملف…'); const pages = await readPdf(new Uint8Array(await f.arrayBuffer())); S.pdf = { name: f.name, at: Date.now(), pages }; const rows = pdfRows(pages); save(); if (rows.length >= 2) { S.pdfCand = rows; } toast(rows.length ? 'لقيت ' + rows.length + ' موعد' : 'اتقرأ الملف، مفيش مواعيد من–إلى'); render(); } catch (x) { toast('تعذر قراءة الـPDF: ' + (x.message || x)); } };
+  if ($('#pdfv')) $('#pdfv').onclick = () => { const rows = pdfRows(S.pdf.pages); const w = document.createElement('div'); w.className = 'card'; w.innerHTML = '<b>المواعيد اللي اتعرفت (' + rows.length + ')</b><div class="sm">' + (rows.map(r => fm(r.from) + ' – ' + fm(r.to) + ' • ' + esc(r.t)).join('<br>') || 'ما لقيتش') + '</div>' + (rows.length ? '<button class="big" id="pdfok">✔ اعتمدها في جدول اليوم</button>' : '') + '<details><summary>النص كامل</summary><pre style="white-space:pre-wrap;font:inherit;font-size:12px">' + esc(S.pdf.pages.join('\n\n').slice(0, 20000)) + '</pre></details>'; $('#pdfv').after(w); if ($('#pdfok')) $('#pdfok').onclick = () => { S.set.pdfRows = rows; save(); sched(); render(); toast('اتضافت ' + rows.length + ' موعد لجدول اليوم'); }; };
+  if ($('#pdfx')) $('#pdfx').onclick = () => { delete S.set.pdfRows; save(); sched(); render(); toast('اتلغت مواعيد الـPDF'); };
   $('#fx').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const { data, found } = parseWorkbook(new Uint8Array(await f.arrayBuffer()), D); S.custom = data; S.xl = { name: f.name, at: Date.now() }; save(); toast('تم تحديث الخطة من: ' + found.join('، ')); setTimeout(() => location.reload(), 1000); } catch (x) { toast('تعذر قراءة الملف: ' + (x.message || x)); } };
   const openUrl = u => Capacitor.isNativePlatform() ? Browser.open({ url: u }) : window.open(u, '_blank');
   if ($('#sk')) { $('#sk').onclick = () => openUrl('https://github.com/settings/tokens/new?scopes=gist&description=khotati-sync');
