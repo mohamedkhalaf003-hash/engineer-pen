@@ -61,11 +61,12 @@ const ITEMS = [
 const FRI_NA = ['fnl', 'priv', 'sharia', 'taf', 'content'];
 const isNA = (k, di) => di === 6 && FRI_NA.includes(k);
 
+function scoreOf(tr, k) { tr = tr || {}; const m = /(\d{1,3})\s*%/.exec(normD((tr.rn || {})[k] || '')); if (m) return Math.min(100, +m[1]); return SC[(tr.s || {})[k]] || 0; }
 function dayPct(date) {
-  const di = dIdx(parse(date)), t = (S.track[date] || {}).s || {};
+  const di = dIdx(parse(date)), tr = S.track[date] || {};
   const its = ITEMS.filter(i => !isNA(i.k, di));
   if (!its.length) return 0;
-  return Math.round(its.reduce((a, i) => a + (SC[t[i.k]] || 0), 0) / its.length);
+  return Math.round(its.reduce((a, i) => a + scoreOf(tr, i.k), 0) / its.length);
 }
 const weekStart = date => addDays(parse(date), -dIdx(parse(date)));
 function weekStats(date) {
@@ -74,7 +75,7 @@ function weekStats(date) {
   const avg = Math.round(days.reduce((a, x) => a + x.p, 0) / 7);
   const cats = ITEMS.map(it => {
     let sum = 0, n = 0;
-    days.forEach(x => { if (isNA(it.k, x.i)) return; n++; sum += SC[((S.track[x.d] || {}).s || {})[it.k]] || 0; });
+    days.forEach(x => { if (isNA(it.k, x.i)) return; n++; sum += scoreOf(S.track[x.d], it.k); });
     return { ...it, p: n ? Math.round(sum / n) : 0 };
   });
   return { ws, days, avg, hi: days.filter(x => x.p >= 80).length, mid: days.filter(x => x.p >= 50 && x.p < 80).length, lo: days.filter(x => x.p < 50).length, cats };
@@ -93,7 +94,7 @@ document.body.innerHTML = `
  <button data-tab="books"><i>📚</i>الكتب</button>
  <button data-tab="content"><i>✍️</i>المحتوى</button>
  <button data-tab="cal"><i>📅</i>المفكرة</button>
- <button data-tab="plan"><i>🗓</i>الجدول</button>
+ <button data-tab="plan"><i>🗓</i>الخطة</button>
 </nav>
 <div id="sheet" hidden></div><div id="toast"></div>`;
 const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('s'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('s'), 3500); };
@@ -220,6 +221,35 @@ function workClick(t) {
   return false;
 }
 
+/* ---------- الجدول الزمني اليومي (من الفجر إلى 8:30 م) ---------- */
+const m2 = d => d.getHours() * 60 + d.getMinutes();
+const fm = m => { const h = Math.floor(m / 60) % 24, mi = m % 60; return (h % 12 || 12) + ':' + String(mi).padStart(2, '0') + ' ' + (h >= 12 ? 'م' : 'ص'); };
+const toM = x => { const [h, m] = String(x).split(':').map(Number); return h * 60 + (m || 0); };
+const fromM = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+function daySched(d) {
+  const pr = prayers(d), P = n => m2(pr.find(x => x[0] === n)[1]), fri = dIdx(d) === 6, T = S.set.times || {}, rows = [];
+  const add = (k, from, to, o = {}) => { const ov = T[k]; rows.push({ k, from: ov ? toM(ov[0]) : from, to: ov ? toM(ov[1]) : to, ...o }); };
+  const info = (k, from, to, ic, t) => add(k, from, to, { info: 1, ic, t });
+  const f = P('الفجر'), z = P('الظهر'), a = P('العصر'), mg = P('المغرب'), ish = P('العشاء');
+  info('i_fajr', f, f + 20, '🕌', 'صلاة الفجر وراتبتها');
+  add('adhkar', f + 20, f + 35); add('walk', f + 35, f + 50); add('quran', f + 50, f + 95); add('hifz', f + 95, f + 115);
+  if (!fri) add('fnl', 420, 720);
+  info('i_dhuhr', z, z + 20, '🕌', 'صلاة الظهر وراتبتها');
+  if (!fri) { add('priv', 750, 810); add('sharia', 810, 855); add('taf', 855, 900); add('content', 900, 960); }
+  info('i_asr', a, a + 35, '🕌', 'صلاة العصر + أذكار المساء');
+  add('gym', 960, 1020);
+  info('i_mag', mg, mg + 20, '🕌', 'صلاة المغرب');
+  info('i_isha', ish, ish + 20, '🕌', 'صلاة العشاء');
+  add('nawafil', ish + 20, ish + 60);
+  info('i_end', 1230, 1245, '✅', 'مراجعة وتسجيل إنجاز اليوم (نهاية اليوم 8:30 م)');
+  return rows.sort((x, y) => x.from - y.from || (x.info ? -1 : 1));
+}
+function rowH(r, i, t, di) {
+  const tm = `<span class="tm">${fm(r.from)}<br>${fm(r.to)}</span>`, no = `<b class="no">${i + 1}</b>`;
+  if (r.info) return `<div class="tr inf">${no}${tm}<div class="tt"><b>${r.ic} ${r.t}</b></div></div>`;
+  const it = ITEMS.find(x => x.k === r.k), v = (t.s || {})[r.k], nt = (t.rn || {})[r.k] || '', ex = extra(it, di, cur, t);
+  return `<div class="tr ${v ? 'd' + ST.indexOf(v) : ''}">${no}${tm}<div class="tt"><b>${it.ic} ${it.t}</b><small>${esc(it.plan(PLAN[di]) || '—')}</small></div><div class="ln"><div class="chs" data-item="${r.k}">${chips(v, 'data-set')}</div><input class="rn" data-rn="${r.k}" placeholder="ملاحظات / نسبة 70%" value="${esc(nt)}"></div>${ex ? `<details class="dt"><summary>تفاصيل</summary>${ex}</details>` : ''}</div>`;
+}
 function vToday() {
   const d = parse(cur), di = dIdx(d), p = PLAN[di], t = S.track[cur] || { s: {}, n: '' };
   const pct = dayPct(cur), y = iso(addDays(d, -1)), yp = dayPct(y);
@@ -236,12 +266,7 @@ ${notifBanner()}${syncBanner()}
 ${sites.length ? `<div class="card sites">${sites.join('<br>')}</div>` : ''}
 ${workMini(cur)}
 ${actCard(cur)}
-${ITEMS.map(it => {
-    if (isNA(it.k, di)) return `<div class="card it na"><div class="ih"><span class="ic">${it.ic}</span><div><b>${it.t}</b><small>غير مطلوب اليوم</small></div></div></div>`;
-    const v = (t.s || {})[it.k];
-    return `<div class="card it ${v ? 'd' + ST.indexOf(v) : ''}"><div class="ih"><span class="ic">${it.ic}</span><div><b>${it.t}</b><small>${it.tm}</small></div></div>
-<div class="pl">${esc(it.plan(p) || '—')}</div>${extra(it, di, cur, t)}<div class="chs" data-item="${it.k}">${chips(v, 'data-set')}</div></div>`;
-  }).join('')}
+<div class="card tl"><div class="th"><b>🗓 جدول اليوم</b><small>من الفجر إلى 8:30 م</small></div>${daySched(d).map((r, i) => rowH(r, i, t, di)).join('')}${di === 6 ? '<div class="sm">الجمعة: المهام الفنية والشغل الخاص والعلم والتفريغ والمحتوى غير مطلوبة.</div>' : ''}</div>
 <div class="card"><b>ملاحظات اليوم</b><textarea id="note" rows="3" placeholder="اكتب ملاحظاتك…">${esc(t.n || '')}</textarea></div>`;
 }
 
@@ -281,7 +306,12 @@ function vPlan() {
   const dd = Math.ceil((st - new Date(nowI.slice(0, 10) + 'T00:00:00')) / 864e5);
   const note = dd > 0 ? `تبدأ الخطة بعد ${dd} يوم (${fmt(st)})` : (nowI > D.meta.end ? 'انتهت الفترة' : 'الخطة جارية');
   return `<div class="card hero"><div class="ring g" style="--p:${Math.round(D.weeks.filter((_, i) => S.weeks[i] === 'تم').length * 100 / D.weeks.length)}"><span>${D.weeks.filter((_, i) => S.weeks[i] === 'تم').length}/${D.weeks.length}</span></div>
-<div><b>الجدول الزمني</b><div class="sm">${fmt(st)} – ${fmt(en)} 2027</div><div class="sm">${note}</div><div class="sm">رمضان تقريبًا: ${fmt(parse(D.meta.rs))} – ${fmt(parse(D.meta.re))}</div></div></div>
+<div><b>خطة ${D.weeks.length} أسابيع</b><div class="sm">${fmt(st)} – ${fmt(en)} 2027</div><div class="sm">${note}</div><div class="sm">رمضان تقريبًا: ${fmt(parse(D.meta.rs))} – ${fmt(parse(D.meta.re))}</div></div></div>
+<h3>🗺 خطة 9 شهور</h3>
+<div class="card sm">من ${fmt(st)} 2027. الشهران الأولان مفصّلان بالأسابيع تحت من الشيت، وباقي الشهور اكتب هدفك لكل شهر وحدّد حالته.</div>
+${Array.from({ length: 9 }, (_, m) => { const d0 = new Date(st.getFullYear(), st.getMonth() + m, 1), x = (S.set.ms || {})[m] || {}, ws = D.weeks.filter(w => parse(w.frm).getMonth() === d0.getMonth() && parse(w.frm).getFullYear() === d0.getFullYear()), cur_ = nowI.slice(0, 7) === iso(d0).slice(0, 7);
+  return `<div class="card${cur_ ? ' wk now' : ''}"><div class="bh"><b>الشهر ${m + 1}: ${d0.toLocaleDateString('ar-u-nu-latn', { month: 'long', year: 'numeric' })}</b>${ws.length ? `<span class="sm">${ws.length} أسابيع مفصّلة</span>` : ''}</div>${ws.length ? `<div class="kv">${ws.map(w => `أسبوع ${w.n}: ${esc(w.sat)}`).join('<br>')}</div>` : ''}<input class="bn" data-mg="${m}" placeholder="هدف الشهر (اكتبه بنفسك)" value="${esc(x.g || '')}"><div class="chs" data-month="${m}">${chips(x.st, 'data-set')}</div></div>`; }).join('')}
+<h3>تفصيل أسابيع الشهرين الأولين</h3>
 ${D.weeks.map((w, i) => {
     const now = nowI >= w.frm && nowI <= w.to;
     const rows = [['السبت', w.sat], ['الأحد', w.sun], ['الاثنين', w.mon], ['الثلاثاء', w.tue], ['الأربعاء', w.wed], ['الخميس', w.thu], ['التفريغ', w.taf], ['المحتوى', w.content]];
@@ -308,7 +338,7 @@ function monthStats(y, m) {
   const nd = new Date(y, m + 1, 0).getDate(), todayK = iso(new Date()), days = [];
   for (let n = 1; n <= nd; n++) { const k = iso(new Date(y, m, n)); if (k <= todayK) days.push({ k, n, i: dIdx(parse(k)), p: dayPct(k) }); }
   const cnt = days.length, avg = cnt ? Math.round(days.reduce((a, x) => a + x.p, 0) / cnt) : 0;
-  const cats = ITEMS.map(it => { let sum = 0, c = 0; days.forEach(x => { if (isNA(it.k, x.i)) return; c++; sum += SC[((S.track[x.k] || {}).s || {})[it.k]] || 0; }); return { ...it, p: c ? Math.round(sum / c) : 0 }; });
+  const cats = ITEMS.map(it => { let sum = 0, c = 0; days.forEach(x => { if (isNA(it.k, x.i)) return; c++; sum += scoreOf(S.track[x.k], it.k); }); return { ...it, p: c ? Math.round(sum / c) : 0 }; });
   const tr = days.filter(x => S.track[x.k] && x.p > 0);
   const best = days.reduce((a, x) => (!a || x.p > a.p ? x : a), null), worst = tr.length ? tr.reduce((a, x) => (x.p < a.p ? x : a), tr[0]) : null;
   return { nd, cnt, avg, days, cats, tracked: tr.length, hi: days.filter(x => x.p >= 80).length, mid: days.filter(x => x.p >= 50 && x.p < 80).length, lo: days.filter(x => x.p < 50).length, best, worst };
@@ -396,16 +426,19 @@ document.addEventListener('click', e => {
     const flip = o => { o[box.dataset.k] = undefined; };
     if (box.dataset.item) { const x = S.track[cur] = S.track[cur] || { s: {}, n: '' }; x.s[box.dataset.item] = x.s[box.dataset.item] === v ? undefined : v; }
     else if (box.dataset.book !== undefined) { const i = box.dataset.book; S.books[i] = S.books[i] === v ? undefined : v; }
+    else if (box.dataset.month !== undefined) { const i = box.dataset.month; S.set.ms = S.set.ms || {}; const x = S.set.ms[i] = S.set.ms[i] || {}; x.st = x.st === v ? undefined : v; }
     else if (box.dataset.week !== undefined) { const i = box.dataset.week; S.weeks[i] = S.weeks[i] === v ? undefined : v; }
     else if (box.dataset.batch !== undefined) { const i = box.dataset.batch, x = S.batches[i] = S.batches[i] || {}; x.st = x.st === v ? undefined : v; }
     save(); render();
   }
 });
-document.addEventListener('change', e => { if (e.target.id === 'actd' || e.target.id === 'actf') sched(); });
+document.addEventListener('change', e => { if (e.target.id === 'actd' || e.target.id === 'actf') sched(); if (e.target.dataset.rn !== undefined) render(); });
 document.addEventListener('input', e => {
   if (e.target.id === 'actd') { const v = e.target.value; if (v.trim()) S.acts[cur] = v; else delete S.acts[cur]; save(); $('#actl').innerHTML = actListHTML(cur); }
   if (e.target.id === 'actf') { S.set.daily = e.target.value; save(); $('#actl').innerHTML = actListHTML(cur); }
+  if (e.target.dataset.rn !== undefined) { const x = S.track[cur] = S.track[cur] || { s: {}, n: '' }; x.rn = x.rn || {}; x.rn[e.target.dataset.rn] = e.target.value; save(); }
   if (e.target.id === 'note') { const x = S.track[cur] = S.track[cur] || { s: {}, n: '' }; x.n = e.target.value; save(); }
+  if (e.target.dataset.mg !== undefined) { S.set.ms = S.set.ms || {}; const x = S.set.ms[e.target.dataset.mg] = S.set.ms[e.target.dataset.mg] || {}; x.g = e.target.value; save(); }
   if (e.target.dataset.bn !== undefined) { const x = S.batches[e.target.dataset.bn] = S.batches[e.target.dataset.bn] || {}; x.name = e.target.value; save(); }
 });
 
@@ -447,22 +480,12 @@ function buildList(back = 0) {
     }
     if (N.adhkar) { add(base + 20, new Date(pp('الفجر').getTime() + 30 * 6e4), '📿 أذكار الصباح', 'ابدأ يومك بالأذكار والورد', 'plan'); add(base + 21, new Date(pp('العصر').getTime() + 20 * 6e4), '📿 أذكار المساء', 'أذكار المساء + الصلاة على النبي ﷺ', 'plan'); }
     if (N.tasks) {
-      const fri = di === 6, p = PLAN[di];
-      addT(base + 30, atT(d, 6, 45), '🚶 مشي صباحي', '15 دقيقة قبل الخروج من البيت');
+      const p = PLAN[di];
       add(base + 31, atT(d, 8, 30), '📊 مراجعة إنجاز أمس', `إنجاز أمس: ${dayPct(iso(addDays(d, -1)))}%`, 'plan');
-      if (!fri) {
-        addT(base + 32, atT(d, 7, 0), '🏗 المهمة الفنية', [p.fnl, p.revit].filter(Boolean).join(' + ') + (p.s1 ? ' • زيارة: ' + p.s1 : ''));
-        addT(base + 33, atT(d, 12, 30), '💼 الشغل الخاص', p.s2 ? 'إشراف: ' + p.s2 : 'ابدأ الشغل الخاص');
-        addT(base + 34, atT(d, 13, 30), '📖 العلم الشرعي', `${p.sharia} + ${p.taf || ''}`);
-        addT(base + 35, atT(d, 15, 0), '✍️ المحتوى', p.content);
-      }
-      addT(base + 36, atT(d, 17, 30), '🏋️ الجيم / النشاط', p.gym);
-      addT(base + 37, atT(d, 20, 30), '📗 ورد القرآن', '6 صفحات من مصحف التهجد');
       add(base + 38, new Date(pp('الشروق').getTime() + 20 * 6e4), '🕌 صلاة الضحى', '4 ركعات', 'plan');
-      addT(base + 41, atT(d, 21, 0), '🧠 الحفظ', 'وجه يوميًا');
-      addT(base + 42, atT(d, 22, 0), '🕌 النوافل والقيام', '4 قيام + 10 متفرقة (والرواتب 12)');
+      daySched(d).forEach((r, i) => { if (r.info || r.k === 'adhkar' || i > 19) return; const it = ITEMS.find(x => x.k === r.k); if (!it) return; addT(base + 600 + i, atT(d, Math.floor(r.from / 60), r.from % 60), it.ic + ' ' + it.t, (it.plan(p) || '') + ' • ' + fm(r.from) + ' – ' + fm(r.to)); });
     }
-    if (N.log) add(base + 40, atT(d, 21, 30), '✅ سجّل إنجاز اليوم', 'افتح خطتي وحدّد تم / جزئي / لم يتم', 'plan');
+    if (N.log) add(base + 40, atT(d, 20, 30), '✅ سجّل إنجاز اليوم', 'افتح خطتي وحدّد تم / جزئي / لم يتم', 'plan');
     if (N.acts !== false) wList(key).forEach((w, i) => { if (w.min == null || w.done || i > 60) return; addT(base + 500 + i, atT(d, Math.floor(w.min / 60), w.min % 60), '💼 ' + w.t, w.proj || 'شغل اليوم'); });
     if (N.acts !== false) dayActs(key).forEach((a, i) => { if (a.min == null || i > 99) return; addT(base + 100 + i, atT(d, Math.floor(a.min / 60), a.min % 60), '📌 ' + a.title, a.src === 'f' ? 'نشاط يومي ثابت' : 'نشاط اليوم'); });
     if (N.ev) (S.ev[key] || []).forEach(e => { if (e.rem && e.tm) { const [h, m] = e.tm.split(':').map(Number), at = atT(d, h, m); evn++; add(50000 + evn, at, '📅 ' + e.t, hij(d), 'plan'); if (pT > 0) add(70000 + evn, new Date(at.getTime() - pT * 6e4), `⏰ بعد ${pT} د: 📅 ${e.t}`, hij(d), 'plan', 1); } });
@@ -686,6 +709,7 @@ function openSheet() {
 <button class="big s" id="gps">📡 استخدم موقعي الحالي</button>
 <b>👤 اسم صاحب الخطة</b>
 <input id="who" type="text" maxlength="24" placeholder="مثلاً: محمد" value="${esc(S.set.who || '')}">
+<details class="tmed"><summary><b>⏱ أوقات جدول اليوم</b></summary><div class="sm">عدّل وقت البداية والنهاية لأي مهمة (تتغير الإشعارات تلقائيًا)</div>${ITEMS.map(it => { const r = daySched(new Date()).find(x => x.k === it.k), v = (S.set.times || {})[it.k] || (r ? [fromM(r.from), fromM(r.to)] : ['', '']); return `<div class="tmr"><span>${it.ic} ${it.t}</span><input type="time" data-tm="${it.k}" data-i="0" value="${v[0]}"><input type="time" data-tm="${it.k}" data-i="1" value="${v[1]}"></div>`; }).join('')}<button class="big s" id="tmreset">↩️ رجوع للأوقات الافتراضية</button></details>
 <b>🔔 التنبيهات</b>
 <label class="tg"><input type="checkbox" id="alm"${S.set.alarm !== false ? ' checked' : ''}> 🔔 صوت ألارم يرنّ حتى توقفه (بدل إشعار عادي)</label>
 <label class="tg"><input type="checkbox" id="shk"${S.set.shake !== false ? ' checked' : ''}> 📳 هزّ الموبايل بقوة يوقف الألارم (الجوال فقط)</label>
@@ -717,6 +741,8 @@ ${S.sync ? `<div class="sm">✅ مربوط — أي تغيير يظهر على �
   $('#city').onchange = e => { S.set.city = e.target.value; save(); render(); sched(); };
   $('#pre').onchange = e => { S.set.pre = +e.target.value; save(); sched(); };
   $('#alm').onchange = e => { S.set.alarm = e.target.checked; save(); sched(); };
+  s.querySelectorAll('[data-tm]').forEach(i => i.onchange = () => { const k = i.dataset.tm, b = s.querySelectorAll(`[data-tm="${k}"]`); if (b[0].value && b[1].value) { S.set.times = S.set.times || {}; S.set.times[k] = [b[0].value, b[1].value]; save(); sched(); render(); } });
+  $('#tmreset').onclick = () => { delete S.set.times; save(); sched(); render(); toast('رجعت الأوقات الافتراضية'); };
   $('#who').onchange = e => { S.set.who = e.target.value.trim(); save(); const t = $('#ttl'); if (t) t.textContent = S.set.who ? 'خطة ' + S.set.who : 'خطتي'; };
   $('#shk').onchange = e => { S.set.shake = e.target.checked; save(); try { KhAlarm.shake({ on: e.target.checked }); } catch (x) { } };
   $('#preT').onchange = e => { S.set.preT = +e.target.value; save(); sched(); };
