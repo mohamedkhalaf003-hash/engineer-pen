@@ -102,10 +102,9 @@ const isNA = (k, di) => !!NAM(di)[k];
 
 function scoreOf(tr, k) { tr = tr || {}; const m = /(\d{1,3})\s*%/.exec(normD((tr.rn || {})[k] || '')); if (m) return Math.min(100, +m[1]); return SC[(tr.s || {})[k]] || 0; }
 function dayPct(date) {
-  const di = dIdx(parse(date)), tr = S.track[date] || {};
-  const its = ITEMS.filter(i => !isNA(i.k, di));
-  if (!its.length) return 0;
-  return Math.round(its.reduce((a, i) => a + scoreOf(tr, i.k), 0) / its.length);
+  const tr = S.track[date] || {}, rows = daySched(parse(date)).filter(r => !r.pdf || true);
+  if (!rows.length) return 0;
+  return Math.round(rows.reduce((a, r) => a + scoreOf(tr, r.k), 0) / rows.length);
 }
 const weekStart = date => addDays(parse(date), -dIdx(parse(date)));
 function weekStats(date) {
@@ -323,7 +322,7 @@ function daySched(d) {
     if (/مشي صباحي/.test(nm)) return put('walk_m', h.f, to);
     if (/إشراف موقع/.test(nm)) { if (p.s2) fri ? info(n, h.f, to, '✍️', p.s2) : info(n, h.f, to, '🛠', nm, p.s2); return; }
     if (/زيارة موقع/.test(nm)) { if (p.s1) info(n, h.f, to, '🏢', nm, p.s1); return; }
-    if (/مراجعة صباحية/.test(nm)) return info(n, h.f, to, '📊', nm, 'إنجاز أمس: ' + dayPct(iso(addDays(d, -1))) + '%');
+    if (/مراجعة صباحية/.test(nm)) return put('i_' + n, h.f, to, { info: 1, ic: '📊', t: nm, rev: 1 });
     if (/التخصص الفني \(1\)/.test(nm)) return isNA('fnl', di) ? 0 : put('fnl', h.f, to);
     if (/التخصص الفني \(2\)/.test(nm)) return fri ? 0 : info(n, h.f, to, '🏗', nm, 'إنهاء كافة المهام');
     if (/صلاة الضحى/.test(nm)) return put('duha', h.f, to);
@@ -344,13 +343,12 @@ function daySched(d) {
 }
 const ACT = ['walk', 'walk_m'];
 const RT = r => r.tx || (fm(r.from) + ' – ' + fm(r.to));
-function apptH(r, i) {
-  const it = r.info ? null : itemOf(r);
-  return `<div class="ap${r.info ? ' inf' : ''}"><b class="no">${i + 1}</b><span class="tm">${RT(r)}</span><span class="ti">${r.info ? r.ic + ' ' + r.t + (r.det ? ' — ' + esc(r.det) : '') : it.ic + ' ' + it.t}</span></div>`;
-}
-function doneH(r, t, di, d) {
-  const it = itemOf(r), v = (t.s || {})[r.k], nt = (t.rn || {})[r.k] || '', ex = extra(it, di, cur, t), pl = it.plan(PLAN[di] || {}, di, d);
-  return `<div class="dn3 ${v ? 'd' + ST.indexOf(v) : ''}"><div class="dh"><b>${it.ic} ${it.t}</b><span class="tm">${RT(r)}</span></div>${pl ? `<small>${esc(pl)}</small>` : ''}<div class="ln"><div class="chs" data-item="${r.k}">${chips(v, 'data-set')}</div><input class="rn" data-rn="${r.k}" placeholder="ملاحظات / 70%" value="${esc(nt)}"></div>${ex ? `<details class="dt"><summary>تفاصيل</summary>${ex}</details>` : ''}</div>`;
+const cells = cur => ST.map((x, i) => `<button class="cl c${i}${cur === x ? ' on' : ''}" data-set data-v="${x}" title="${x}">${i === 0 ? '✓' : i === 1 ? '◐' : '✗'}</button>`).join('');
+function rowT(r, i, t, di, d) {
+  const it = r.info ? null : itemOf(r), v = (t.s || {})[r.k], nt = (t.rn || {})[r.k] || '';
+  const pl = r.info ? (r.rev ? 'إنجاز أمس: ' + dayPct(iso(addDays(d, -1))) + '%' : (r.det || '')) : (it.plan(PLAN[di] || {}, di, d) || '');
+  const ex = it && !r.pdf ? extra(it, di, cur, t) : '', ttl = r.info ? r.ic + ' ' + r.t : it.ic + ' ' + it.t;
+  return `<div class="tb r ${v ? 'd' + ST.indexOf(v) : ''}${r.info ? ' inf' : ''}"><b class="no">${i + 1}</b><div class="ac"><b>${esc(ttl)}</b>${pl ? `<small>${esc(pl)}</small>` : ''}<span class="tm">${RT(r)}</span></div><div class="chs" data-item="${r.k}">${cells(v)}</div><input class="rn" data-rn="${r.k}" placeholder="%" value="${esc(nt)}">${ex ? `<details class="dt"><summary>تفاصيل</summary>${ex}</details>` : ''}</div>`;
 }
 function vToday() {
   const d = parse(cur), SC_ = daySched(d), di = dIdx(d), p = PLAN[di], t = S.track[cur] || { s: {}, n: '' };
@@ -368,10 +366,7 @@ ${notifBanner()}${syncBanner()}
 ${sites.length ? `<div class="card sites">${sites.join('<br>')}</div>` : ''}
 ${workMini(cur)}
 ${actCard(cur)}
-<div class="two"><div class="card tl"><div class="th"><b>📅 قائمة المواعيد</b><small>من الاستيقاظ للنوم</small></div>${SC_.map((r, i) => apptH(r, i)).join('')}</div>
-<div class="card tl"><div class="th"><b>✅ قائمة الإنجاز</b><small>اضغط الحالة واكتب ملاحظتك تحتها</small></div>${SC_.filter(r => !r.info && !ACT.includes(r.k)).map(r => doneH(r, t, di, d)).join('') || '<div class="sm">لا مهام اليوم</div>'}${di === 6 ? '<div class="sm">الجمعة: المهام الفنية والشغل والعلم والتفريغ غير مطلوبة.</div>' : ''}</div>
-</div>
-<div class="card tl"><div class="th"><b>🚶 قائمة المشي والنشاط</b></div>${SC_.filter(r => ACT.includes(r.k)).map(r => doneH(r, t, di, d)).join('')}</div>
+<div class="card tl tbw"><div class="th"><b>📋 جدول اليوم</b><small>${SC_.length} نشاط • اختر الحالة واكتب نسبة في الملاحظات (مثل 70%)</small></div><div class="tb hd"><span>#</span><span>النشاط والوقت</span><span>تم</span><span>جزئي</span><span>لم</span><span>ملاحظات</span></div>${SC_.map((r, i) => rowT(r, i, t, di, d)).join('')}${di === 6 ? '<div class="sm">الجمعة: المهام الفنية والشغل والعلم والتفريغ غير مطلوبة.</div>' : ''}</div>
 <div class="card"><b>ملاحظات اليوم</b><textarea id="note" rows="3" placeholder="اكتب ملاحظاتك…">${esc(t.n || '')}</textarea></div>`;
 }
 
