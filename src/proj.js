@@ -297,7 +297,21 @@ function project(pid, sec) {
   const up = root.querySelector('#pjup'); up.accept = '';
   root.querySelector('[data-up]').onclick = () => up.click();
   const fd = root.querySelector('#pjfd'), fdb = root.querySelector('[data-fd]');
-  fdb.onclick = () => { if (!('webkitdirectory' in fd)) { api.toast('الجهاز ده مش بيدعم اختيار فولدر — اختار كل الملفات مرة واحدة'); return up.click(); } fd.click(); };
+  const FP = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() && window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin('Folder') : null;
+  const b64 = s => { const bs = atob(s), u = new Uint8Array(bs.length); for (let i = 0; i < bs.length; i++) u[i] = bs.charCodeAt(i); return u; };
+  const nativeFolder = async () => {
+    let r; try { r = await FP.pick(); } catch (e) { return; }
+    const fl = (r.files || []).filter(f => !/^(~\$|\.|thumbs\.db$|desktop\.ini$)/i.test(f.name) && !/\.(tmp|bak|lnk|crdownload)$/i.test(f.name));
+    if (!fl.length) return api.toast('الفولدر فاضي');
+    if (!confirm('رفع ' + fl.length + ' ملف من فولدر «' + r.name + '» إلى قسم «' + (SEC[cur.sec] || '') + '»؟')) return;
+    let n = 0, bad = 0;
+    for (const f of fl) {
+      api.toast('جارٍ رفع الفولدر… ' + (++n) + '/' + fl.length);
+      try { const x = await FP.read({ uri: f.uri }); await addFile(pid, cur.sec, new File([b64(x.b64)], f.name)); } catch (e) { bad++; }
+    }
+    await save(); project(pid); api.toast('تم رفع ' + (fl.length - bad) + ' ملف ✔' + (bad ? ' — فشل ' + bad : ''));
+  };
+  fdb.onclick = () => { if (FP) return nativeFolder(); if (!('webkitdirectory' in fd)) { api.toast('الجهاز ده مش بيدعم اختيار فولدر — اختار كل الملفات مرة واحدة'); return up.click(); } fd.click(); };
   fd.onchange = async () => { const fl = [...fd.files].filter(f => !/^(~\$|\.|thumbs\.db$|desktop\.ini$)/i.test(f.name) && !/\.(tmp|bak|lnk|crdownload)$/i.test(f.name)); if (!fl.length) return api.toast('الفولدر فاضي'); let n = 0; for (const f of fl) { api.toast('جارٍ رفع الفولدر… ' + (++n) + '/' + fl.length); await addFile(pid, cur.sec, f); } await save(); project(pid); api.toast('تم رفع ' + fl.length + ' ملف ✔'); };
   up.onchange = async () => { api.toast('جارٍ الرفع…'); for (const f of up.files) await addFile(pid, cur.sec, f); await save(); project(pid); api.toast('تم الرفع ✔'); };
   root.querySelectorAll('[data-o]').forEach(b => b.onclick = () => openFile(pid, b.dataset.o));

@@ -30,6 +30,10 @@ jobs:
           echo '{"v":${{ github.run_number }}}' > www/version.json
       - run: npm install
       - run: npx cap add android
+      - name: Folder picker plugin
+        run: |
+          mkdir -p android/app/src/main/java/com/mohamed/mashari3
+          cp android-extra/*.java android/app/src/main/java/com/mohamed/mashari3/
       - name: Icons and version
         run: |
           pip install pillow
