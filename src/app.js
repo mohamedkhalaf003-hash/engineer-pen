@@ -1,4 +1,5 @@
 import HERO from './hero.js';
+import { curDhikr } from './dhikr.js';
 import { initSync } from './sync.js';
 import { strokesToCanvas, recognize } from './ocr.js';
 import { REVIEW, initProj, stampImg, stampData, fitText, makeText, wrap, fontOf, fontsReady } from './proj.js';
@@ -137,10 +138,10 @@ document.head.appendChild(st);
 document.querySelectorAll('.av').forEach(i => { i.src = HERO; });
 function splash(auto) {
   const d = document.createElement('div'); d.id = 'splash';
-  d.innerHTML = `<img src="${HERO}" alt=""><b>Engineer Pen</b><small>اضغط للدخول</small>`;
+  d.innerHTML = `<img src="${HERO}" alt=""><div class="sdk">${curDhikr()}</div><b>Engineer Pen</b><small>اضغط للدخول</small>`;
   document.body.appendChild(d);
   const close = () => { d.classList.add('o'); setTimeout(() => d.remove(), 600); };
-  d.onclick = close; if (auto) setTimeout(close, 2600);
+  d.onclick = close; if (auto) setTimeout(close, 3800);
 }
 if (!REVIEW) splash(true);
 const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('s'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('s'), 5000); };

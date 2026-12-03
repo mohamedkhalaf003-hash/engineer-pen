@@ -8,6 +8,7 @@ import { CITIES, times as ptimes } from './prayer.js';
 import { parseWorkbook, parseSpan } from './xl.js';
 import * as pdfjs from 'pdfjs-dist/build/pdf.min.mjs';
 import workerText from './worker.js';
+import ADK from './adhkar.json';
 let _pw = 0; const pdfInit = () => { if (!_pw) { pdfjs.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([workerText], { type: 'text/javascript' })); _pw = 1; } };
 const BUILD = typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev';
 async function readPdf(buf) {
@@ -121,12 +122,13 @@ function weekStats(date) {
 }
 
 /* ---------- shell ---------- */
-let cur = iso(new Date()), tab = 'today', sheet = false;
+let cur = iso(new Date()), tab = 'home', sheet = false, adkCat = 'sabah', qs = null;
 if (Capacitor.isNativePlatform()) document.documentElement.classList.add('native');
 document.body.innerHTML = `
 <header><div style="display:flex;align-items:center;gap:10px"><img src="logo.png" alt="" style="width:38px;height:38px;border-radius:10px"><div><b id="ttl">${S.set.who ? 'خطة ' + esc(S.set.who) : 'خطتي'}</b><small id="sub"></small></div></div><button id="gear" aria-label="إعدادات">⚙️</button></header>
 <main id="view"></main>
 <nav id="nav">
+ <button data-tab="home"><i>🏠</i>الرئيسية</button>
  <button data-tab="today"><i>✅</i>اليوم</button>
  <button data-tab="work"><i>💼</i>الشغل</button>
  <button data-tab="week"><i>📊</i>الأسبوع</button>
@@ -495,9 +497,90 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid 
 <button class="np" onclick="window.print()">🖨 طباعة / حفظ PDF</button></body></html>`;
 }
 
+
+/* ---------- الرئيسية / الأذكار / المصحف ---------- */
+const DHK = ['سبحان الله', 'الحمد لله', 'لا إله إلا الله', 'الله أكبر', 'سبحان الله وبحمده، سبحان الله العظيم', 'لا حول ولا قوة إلا بالله', 'أستغفر الله وأتوب إليه', 'اللهم صلِّ وسلِّم على نبينا محمد', 'سبحان الله والحمد لله ولا إله إلا الله والله أكبر', 'حسبي الله لا إله إلا هو عليه توكلت وهو رب العرش العظيم', 'لا إله إلا أنت سبحانك إني كنت من الظالمين', 'لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير', 'اللهم إنك عفوٌّ تحب العفو فاعفُ عني', 'ربنا آتنا في الدنيا حسنة وفي الآخرة حسنة وقنا عذاب النار', 'يا حيُّ يا قيوم برحمتك أستغيث', 'اللهم أعنّي على ذكرك وشكرك وحسن عبادتك', 'سبحان الله وبحمده عدد خلقه ورضا نفسه وزنة عرشه ومداد كلماته', 'رضيتُ بالله رباً وبالإسلام ديناً وبمحمد صلى الله عليه وسلم نبياً', 'اللهم اغفر لي ولوالديّ وللمؤمنين يوم يقوم الحساب', 'ربِّ اشرح لي صدري ويسِّر لي أمري'];
+let dk = (new Date().getDate() + (+S.set.dko || 0)) % DHK.length, dkn = 0;
+S.set.dko = ((+S.set.dko || 0) + 3) % DHK.length;
+const cleanZ = z => String(z).replace(/^\(\(\s*/, '').replace(/\s*\)\)\.?$/, '');
+const AR9 = n => String(n).replace(/\d/g, c => '٠١٢٣٤٥٦٧٨٩'[c]);
+function dhikrCard() {
+  return `<div class="dhk" id="dhk"><div class="dt">${esc(DHK[dk])}</div><div class="dh">اضغط للعدّ <span id="dkn">${dkn}</span> • <button class="lk" data-dknext="1">ذكر آخر ↻</button></div></div>`;
+}
+function vHome() {
+  const d = new Date(), t = iso(d), pct = dayPct(t), di = dIdx(d), wk = [];
+  const sat = addDays(d, -((d.getDay() + 1) % 7));
+  for (let k = 0; k < 7; k++) { const x = addDays(sat, k); wk.push(`<button class="wd${iso(x) === t ? ' on' : ''}" data-go="${iso(x)}"><small>${['سبت', 'أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'][k]}</small><b>${x.getDate()}</b></button>`); }
+  const now = d.getHours() * 60 + d.getMinutes(), rows = daySched(d).filter(r => r.to > now).slice(0, 4);
+  return `
+<div class="cov"><img src="hero.jpg" alt=""><div class="cvt"><b>${DAYS[di]}</b><span>${d.getDate()} ${MONTHS_AR[d.getMonth()]} ${d.getFullYear()} م</span><span class="hj">${hij(d)}</span><div class="nx" id="nx">${nextTxt()}</div></div></div>
+<div class="wkb">${wk.join('')}</div>
+${dhikrCard()}
+<div class="tiles"><button data-tab="quran"><i>📖</i>المصحف الملوّن</button><button data-adk="sabah"><i>🌅</i>أذكار الصباح</button><button data-adk="masa"><i>🌙</i>أذكار المساء</button><button data-adk="nawm"><i>😴</i>أذكار النوم</button><button data-adk="salat"><i>🕌</i>بعد الصلاة</button><button data-tab="today"><i>✅</i>جدول اليوم</button></div>
+<div class="card hero"><div class="ring ${rcls(pct)}" style="--p:${pct}"><span>${pct}%</span></div><div><b>إنجاز اليوم</b><div class="sm">${rate(pct)}</div></div></div>
+<div class="card"><b>⏭ القادم في جدولك</b>${rows.length ? rows.map(r => `<div class="nr"><span>${r.ic || ''} ${esc(r.t)}</span><small>${fromM(r.from)} – ${fromM(r.to)}</small></div>`).join('') : '<div class="sm">خلّصت جدول النهارده 🌿</div>'}<button class="big s" data-tab="today">افتح جدول اليوم كامل</button></div>`;
+}
+const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+function adkKey(c) { return iso(new Date()) + ':' + c; }
+function adkDone(c) { const m = (S.adk || {})[adkKey(c)] || {}; return ADK[c].i.every((x, i) => (m[i] || 0) >= x.c); }
+function vAdhkar() {
+  const A = ADK[adkCat], m = ((S.adk || {})[adkKey(adkCat)]) || {};
+  const done = A.i.filter((x, i) => (m[i] || 0) >= x.c).length;
+  return `<div class="adt">${Object.keys(ADK).map(k => `<button data-adk="${k}" class="${k === adkCat ? 'on' : ''}">${esc(ADK[k].t.replace('الأذكار بعد السلام من الصلاة', 'بعد الصلاة').replace('أذكار ', ''))}${adkDone(k) ? ' ✓' : ''}</button>`).join('')}</div>
+<div class="card"><b>${esc(A.t)}</b><div class="sm">أنجزت ${done} من ${A.i.length} • اضغط على الذكر لتعدّه</div></div>
+${A.i.map((x, i) => { const n = m[i] || 0, fin = n >= x.c; return `<div class="ak${fin ? ' fin' : ''}" data-ak="${i}"><div class="az">${esc(cleanZ(x.z))}</div>${x.d ? `<div class="sm">${esc(x.d)}</div>` : ''}${x.r ? `<div class="sm">📖 ${esc(x.r)}</div>` : ''}<div class="ac">${fin ? '✅ تم' : (x.c > 1 ? `${n} / ${x.c}` : 'اضغط للإتمام')}</div></div>`; }).join('')}
+<button class="big s" data-akreset="1">↩️ إعادة تعيين أذكار اليوم لهذا القسم</button>
+<div class="sm">المصدر: حصن المسلم (الأذكار من القرآن والسنة).</div>`;
+}
+async function loadQ() {
+  if (window.QURAN) return;
+  await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'quran.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
+}
+const SURA = 'الفاتحة،البقرة،آل عمران،النساء،المائدة،الأنعام،الأعراف،الأنفال،التوبة،يونس،هود،يوسف،الرعد،إبراهيم،الحجر،النحل،الإسراء،الكهف،مريم،طه،الأنبياء،الحج،المؤمنون،النور،الفرقان،الشعراء،النمل،القصص،العنكبوت،الروم،لقمان،السجدة،الأحزاب،سبأ،فاطر،يس،الصافات،ص،الزمر،غافر،فصلت،الشورى،الزخرف،الدخان،الجاثية،الأحقاف،محمد،الفتح،الحجرات،ق،الذاريات،الطور،النجم،القمر،الرحمن،الواقعة،الحديد،المجادلة،الحشر،الممتحنة،الصف،الجمعة،المنافقون،التغابن،الطلاق،التحريم،الملك،القلم،الحاقة،المعارج،نوح،الجن،المزمل،المدثر،القيامة،الإنسان،المرسلات،النبأ،النازعات،عبس،التكوير،الانفطار،المطففين،الانشقاق،البروج،الطارق،الأعلى،الغاشية،الفجر،البلد،الشمس،الليل،الضحى،الشرح،التين،العلق،القدر،البينة،الزلزلة،العاديات،القارعة،التكاثر،العصر،الهمزة،الفيل،قريش،الماعون،الكوثر،الكافرون،النصر،المسد،الإخلاص،الفلق،الناس'.split('،');
+const QLEG = [['madda_necessary', 'مد لازم'], ['madda_obligatory', 'مد واجب'], ['madda_permissible', 'مد جائز'], ['madda_normal', 'مد طبيعي'], ['qalaqah', 'قلقلة'], ['tafkhim', 'تفخيم'], ['iqlab', 'إقلاب'], ['idgham_ghunnah', 'إدغام بغنة'], ['idgham_shafawi', 'إدغام شفوي'], ['idgham_wo_ghunnah', 'إدغام بلا غنة'], ['ikhafa', 'إخفاء'], ['ikhafa_shafawi', 'إخفاء شفوي'], ['ghunnah', 'غنة'], ['ham_wasl', 'همزة وصل/لام شمسية/ساكن']];
+function qBody(si) {
+  const Q = window.QURAN, sa = Q.s[si];
+  const bs = si !== 0 && si !== 8 ? '<div class="qbs">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>' : '';
+  const p = S.set.qpos || {};
+  return bs + '<div class="qt">' + sa.map((ay, ai) => `<span class="qa${p.s === si && p.a === ai ? ' mk' : ''}" data-qa="${ai}">` + ay.map(g => typeof g === 'string' ? esc(g) : `<span class="q${g[1]}">${esc(g[0])}</span>`).join('') + ` <span class="qn">۝${AR9(ai + 1)}</span></span> `).join('') + '</div>';
+}
+function vQuran() {
+  if (!window.QURAN) { loadQ().then(() => { if (tab === 'quran') render(); }).catch(() => { const v = $('#view'); if (v && tab === 'quran') v.innerHTML = '<div class="card">تعذّر تحميل المصحف</div>'; }); return '<div class="card">⏳ جارٍ تجهيز المصحف…</div>'; }
+  const p = S.set.qpos;
+  if (qs == null) return `<div class="card hero"><div><b>📖 المصحف الملوّن بأحكام التجويد</b><div class="sm">بدون إنترنت • رواية حفص عن عاصم (قراءة الوصل)</div></div></div>
+${p ? `<button class="big" data-qs="${p.s}">▶️ كمّل من آخر موضع: ${SURA[p.s]} آية ${AR9(p.a + 1)}</button>` : ''}
+<input id="qf" type="text" placeholder="🔎 ابحث عن سورة…" class="qfi">
+<div class="qlist" id="ql">${SURA.map((n, i) => `<button data-qs="${i}"><span>${AR9(i + 1)}</span> ${n}<small>${window.QURAN.s[i].length} آية</small></button>`).join('')}</div>`;
+  return `<div class="qh"><button data-qs="-1">‹ السور</button><b>سورة ${SURA[qs]}</b><span>
+<button data-qs="${Math.max(0, qs - 1)}">‹</button><button data-qs="${Math.min(113, qs + 1)}">›</button></span></div>
+<details class="qleg"><summary>🎨 دليل الألوان</summary>${QLEG.map((x, i) => `<span><i class="q${window.QURAN.l.indexOf(x[0])}">●</i> ${x[1]}</span>`).join('')}</details>
+<div class="sm">اضغط على أي آية لتحفظ موضع القراءة</div>${qBody(qs)}`;
+}
+function adkTap(i) {
+  S.adk = S.adk || {}; const k = adkKey(adkCat), m = S.adk[k] = S.adk[k] || {}, x = ADK[adkCat].i[i];
+  m[i] = Math.min(x.c, (m[i] || 0) + 1);
+  if (adkDone(adkCat)) {
+    const it = { sabah: 'adhkar_m', masa: 'adhkar_e' }[adkCat];
+    if (it) { const t = S.track[iso(new Date())] = S.track[iso(new Date())] || { s: {}, n: '' }; t.s[it] = 'تم'; }
+    toast('تم إكمال ' + ADK[adkCat].t + ' ✅');
+  }
+  save(); render();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('button,[data-ak],[data-qa],#dhk'); if (!t) return;
+  if (t.id === 'dhk') { dkn++; const n = $('#dkn'); if (n) n.textContent = dkn; return; }
+  if (t.dataset.dknext) { e.stopPropagation(); dk = (dk + 1) % DHK.length; dkn = 0; const h = $('#dhk'); if (h) h.outerHTML = dhikrCard(); return; }
+  if (t.dataset.adk) { adkCat = t.dataset.adk; tab = 'adhkar'; $('#view').scrollTop = 0; render(); return; }
+  if (t.dataset.ak !== undefined) { adkTap(+t.dataset.ak); return; }
+  if (t.dataset.akreset) { (S.adk = S.adk || {})[adkKey(adkCat)] = {}; save(); render(); return; }
+  if (t.dataset.qs !== undefined) { const n = +t.dataset.qs; qs = n < 0 ? null : n; $('#view').scrollTop = 0; render(); if (qs != null && S.set.qpos && S.set.qpos.s === qs) { const m = document.querySelector('.qa.mk'); if (m) m.scrollIntoView({ block: 'center' }); } return; }
+  if (t.dataset.qa !== undefined) { S.set.qpos = { s: qs, a: +t.dataset.qa }; save(); document.querySelectorAll('.qa.mk').forEach(x => x.classList.remove('mk')); t.classList.add('mk'); toast('تم حفظ موضع القراءة'); return; }
+}, true);
+document.addEventListener('input', e => { if (e.target.id === 'qf') { const q = e.target.value.trim(); document.querySelectorAll('#ql button').forEach(b => b.style.display = !q || b.textContent.includes(q) ? '' : 'none'); } });
+
 function render() {
   const v = $('#view'), top = v.scrollTop;
-  v.innerHTML = { today: vToday, work: vWork, week: vWeek, books: vBooks, content: vContent, cal: vCal, plan: vPlan }[tab]();
+  v.innerHTML = { home: vHome, adhkar: vAdhkar, quran: vQuran, today: vToday, work: vWork, week: vWeek, books: vBooks, content: vContent, cal: vCal, plan: vPlan }[tab]();
   v.scrollTop = top;
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   $('#sub').textContent = fmt(new Date()) + ' • ' + hij(new Date());
