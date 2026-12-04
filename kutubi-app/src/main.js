@@ -4,7 +4,7 @@ import { Share } from '@capacitor/share';
 import { S, CFG, CFG0, saveCfg, $, esc, uid, NATIVE, toast, wc, tx, dbAll, dbDel, save, putFile, trPut, trGet, pgPut, inkGet, inkPut, bookById, isDone, nodeWords, treeOf, sumWords, walk, getNode, loadTrees, peopleIndex, parseMd, toMd, toHtml, fmtT, BS, authorsOf } from './core.js';
 import { ndHtml, nodeSheet, toggleOpen, toggleCg } from './tree.js';
 import { isImg, extOf } from './parse.js';
-import { hooks, enqueue, stopRun, resumeAll } from './engine.js';
+import { hooks, enqueue, stopRun, resumeAll, findBook } from './engine.js';
 import { openReader, openPair, renderCollect, inkOf } from './reader.js';
 
 const newBook = (title, fmt) => ({ id: uid(), title, kind: 'fikr', t: Date.now(), status: 'prep', fmt, np: 0, words: 0, chunks: [], hl: {}, open: [], cg: [], v2: 1, rd: 0, wc: [] });
@@ -14,8 +14,12 @@ const doneN = b => b.chunks.filter(isDone).length;
 
 /* ---------- الواجهة ---------- */
 let dk = Math.floor(Math.random() * DHK.length);
-const banner = () => `<div class="dkb"><img src="hero.jpg" alt=""><div class="dx"><div class="dd">${new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' })}</div><div class="dz" id="dz">${esc(DHK[dk].t)}</div><div class="ds" id="ds">${esc(DHK[dk].s)}</div></div></div>`;
-setInterval(() => { const z = $('#dz'); if (!z) return; dk = (dk + 1) % DHK.length; z.style.opacity = 0; setTimeout(() => { z.textContent = DHK[dk].t; z.style.fontSize = DHK[dk].t.length > 120 ? '15px' : ''; $('#ds').textContent = DHK[dk].s; z.style.opacity = 1; }, 300); }, 12000);
+const banner = () => `<div class="dkb"><img src="hero.jpg" alt=""><div class="dx"><div class="dd">${new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' })}</div><div class="dz" id="dz">${esc(DHK[dk].t)}</div><div class="ds" id="ds">${esc(DHK[dk].s)}</div><div class="dka"><button data-dkp="1">›</button><button data-dkn="1">‹</button><button data-dkc="1">📋 نسخ</button></div></div></div>`;
+const dkH = [dk]; let dkp = 0, dkTm = 0;
+const dkGo = d => { if (d < 0) { if (dkp > 0) { dkp--; dk = dkH[dkp]; } } else if (dkp < dkH.length - 1) { dkp++; dk = dkH[dkp]; } else { dk = (dk + 1) % DHK.length; dkH.push(dk); dkp = dkH.length - 1; if (dkH.length > 300) { dkH.shift(); dkp--; } } };
+function dkShow(d) { const z = $('#dz'); if (!z) return; dkGo(d); z.style.opacity = 0; setTimeout(() => { z.textContent = DHK[dk].t; z.style.fontSize = DHK[dk].t.length > 120 ? '15px' : ''; $('#ds').textContent = DHK[dk].s; z.style.opacity = 1; }, 250); }
+const dkRestart = () => { clearInterval(dkTm); dkTm = setInterval(() => { if ($('#dz')) dkShow(1); }, 6000); }; dkRestart();
+async function dkCopy(btn) { const txt = String(DHK[dk].t).replace(/^\(\(\s*/, '').replace(/\s*\)\)\.?$/, '').trim(); try { await navigator.clipboard.writeText(txt); } catch (e) { const a = document.createElement('textarea'); a.value = txt; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); } catch (x) { } a.remove(); } const o = btn.textContent; btn.textContent = '✓'; setTimeout(() => btn.textContent = o, 1200); }
 hooks.patch = () => { const r = $('#ro'); if (r && S.running) { r.textContent = '⏳ ' + S.running.msg; const bar = $('#rb'); if (bar) bar.style.width = (S.running.pct || 0) + '%'; } const l = $('#rl' + (S.running && S.running.id)); if (l && S.running) l.textContent = '⏳ ' + S.running.msg; };
 hooks.render = () => { if (!$('#rd')) render(); };
 S.rerender = () => render(); S.share = (n, t, m) => shareFile(n, t, m);
@@ -45,7 +49,7 @@ function vLib() {
     else list = au.map(a => `<div class="at" data-au="${esc(a.key)}"><div class="bt">✍️ ${esc(a.name)} <span class="pg">${a.books.length} كتاب</span></div><div class="sm">${a.books.slice(0, 4).map(b => esc(b.title.slice(0, 28))).join(' • ')}${a.books.length > 4 ? ' …' : ''}</div>${a.key === '_' ? '<div class="sm">افتح الكتاب ← ⋮ ← «المؤلف» وحدّد الاسم، أو سيبه وهو هيتعرّف عليه لوحده.</div>' : ''}</div>`).join('');
   }
   return `<header><div><b>كتبي</b><small>ارفع الكتاب وسيبه — ملخص شجري + قارئ + تظليل</small></div><button class="ib" data-a="set">⚙</button></header>${banner()}
-<div class="row"><label class="btn p" for="fb">📚 رفع كتب (أي صيغة)</label><button class="btn" data-a="reader">📖 القارئ</button><label class="btn" for="fmd">📥 ملخص جاهز</label></div>
+<div class="row"><label class="btn p" for="fb">📚 رفع كتب (أي صيغة)</label><button class="btn" data-a="reader">📖 القارئ</button><label class="btn" for="fmd">📥 ملخص جاهز</label><button class="btn" data-a="find">🔎 دوّر على كتاب</button></div>
 <input id="fb" type="file" multiple hidden><input id="fmd" type="file" accept=".md,.txt,.json" hidden>
 <div class="tabs"><button data-lt="all" class="${lt === 'all' ? 'on' : ''}">📚 كل الكتب</button><button data-lt="auth" class="${lt === 'auth' ? 'on' : ''}">✍️ ركن المؤلف</button></div>${list}
 <div class="sm" style="text-align:center;margin:18px">إصدار ${esc(typeof __BUILD__ === 'string' ? __BUILD__ : '')}</div>`;
@@ -75,9 +79,9 @@ function progCard(b) {
   return `<div class="card"><div class="sm">${total} جزء • ملخص ${ratioOf(b)}% من الكتاب (≈ ${pagesEq(b)} من ${b.np || '؟'} صفحة)${ratioOf(b) < 25 && b.np ? ' ⚠ أقل من 25%' : ''}${short ? ' • ' + short + ' جزء أقل من النسبة' : ''}</div></div>`;
 }
 function vBook() {
-  const b = S.cur, tabs = [['sum', '🌳 الملخص'], ['ppl', '👥 الأعلام'], ['col', '⭐ تظليلاتي']];
+  const b = S.cur, tabs = [['sum', '🌳 الملخص'], ['ppl', '👥 الأعلام'], ['col', '⭐ تظليلاتي'], ['bm', '🔖 علاماتي']];
   return `<header class="bh"><button class="ib" data-a="back">‹</button><div class="bt2">${b.kind === 'sharia' ? '🕌' : '💡'} ${esc(b.title)}</div><button class="ib" data-a="menu">⋮</button></header>${b.author ? `<div class="sm" style="padding:0 12px">✍️ ${esc(b.author)}</div>` : ''}${probCard(b)}${progCard(b)}
-<div class="tabs">${tabs.map(t => `<button data-tab="${t[0]}" class="${S.tab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}${b.np ? '<button data-a="read">📖 قراءة</button>' : ''}${b.np && b.chunks.length ? '<button data-a="pair">📖+🌳 الأصل والملخص</button>' : ''}</div><div id="bd">${S.tab === 'sum' ? vSum() : S.tab === 'ppl' ? vPpl() : ''}</div>`;
+<div class="tabs">${tabs.map(t => `<button data-tab="${t[0]}" class="${S.tab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}${b.np ? '<button data-a="read">📖 قراءة</button>' : ''}${b.np && b.chunks.length ? '<button data-a="pair">📖+🌳 الأصل والملخص</button>' : ''}</div><div id="bd">${S.tab === 'sum' ? vSum() : S.tab === 'ppl' ? vPpl() : S.tab === 'bm' ? vBm() : ''}</div>`;
 }
 const nd = (n, lv, id) => ndHtml(S.cur, n, lv, id);
 function vSum() {
@@ -87,6 +91,11 @@ function vSum() {
   if (S.q.trim()) { const k = S.q.trim(), res = []; walk(t, (n, id) => { if ((n.t + ' ' + (n.d || '') + ' ' + (n.ev || []).join(' ')).includes(k)) res.push([n, id]); }); return bar + `<div class="sm">${res.length} نتيجة</div>` + res.slice(0, 80).map(([n, id]) => nd(Object.assign({}, n, { c: [] }), 0, id)).join(''); }
   if (b.chunks.length > 8) { let off = 0, h = ''; b.chunks.forEach((c, ci) => { const n = (c.tree || []).length; if (!n) return; const op = (b.cg || []).includes(ci); h += `<div class="cg"><button class="tg" data-cg="${ci}">${op ? '▾' : '▸'}</button> الجزء ${ci + 1} • ص ${c.a}–${c.b} • ${n} نقطة</div>`; if (op) h += c.tree.map((x, i) => nd(x, 0, String(off + i))).join(''); off += n; }); return bar + h; }
   return bar + '<div class="tree">' + t.map((n, i) => nd(n, 0, String(i))).join('') + '</div>';
+}
+function vBm() {
+  const b = S.cur, l = (b.bm || []).slice().sort((x, y) => x.p - y.p);
+  if (!l.length) return '<div class="empty">لسه مفيش علامات. افتح الكتاب (📖 قراءة) واضغط 🔖 على أي صفحة تحب ترجعلها — بتتحفظ هنا مع ملاحظتك.</div>';
+  return l.map(m => `<div class="nd l0"><div class="nt"><a class="pg" data-pg="${m.p}">ص <bdi>${m.p}</bdi></a> 🔖 ${esc(m.n || 'علامة')}</div><div class="row"><button class="btn" data-bmn="${m.p}">✏️ ملاحظة</button><button class="btn" data-bmd="${m.p}">🗑</button></div></div>`).join('');
 }
 let pq = '';
 function vPpl() {
@@ -112,6 +121,11 @@ app.addEventListener('input', e => {
 app.addEventListener('click', async e => {
   const g = s => e.target.closest(s);
   let x;
+  if ((x = g('[data-bmn]'))) { const m = (S.cur.bm || []).find(z => z.p == x.dataset.bmn); if (m) { const n = prompt('ملاحظتك على الصفحة ' + m.p, m.n || ''); if (n !== null) { m.n = n.trim(); await save(S.cur); $('#bd').innerHTML = vBm(); } } return; }
+  if ((x = g('[data-bmd]'))) { S.cur.bm = (S.cur.bm || []).filter(z => z.p != x.dataset.bmd); await save(S.cur); $('#bd').innerHTML = vBm(); return; }
+  if ((x = g('[data-dkp]'))) { dkShow(-1); dkRestart(); return; }
+  if ((x = g('[data-dkn]'))) { dkShow(1); dkRestart(); return; }
+  if ((x = g('[data-dkc]'))) { dkCopy(x); return; }
   if ((x = g('[data-lt]'))) { S.lt = x.dataset.lt; S.au = ''; render(); return; }
   if ((x = g('[data-au]'))) { S.au = x.dataset.au; render(); return; }
   if ((x = g('[data-tg]'))) { e.stopPropagation(); const id = x.dataset.tg, b = S.cur; b.open = b.open || []; const i = b.open.indexOf(id); if (i < 0) b.open.push(id); else b.open = b.open.filter(z => z !== id && !z.startsWith(id + '.')); save(b); const y = app.scrollTop; $('#bd').innerHTML = vSum(); app.scrollTop = y; return; }
@@ -130,6 +144,7 @@ async function act(a) {
   else if (a === 'back') { S.view = 'lib'; S.cur = null; render(); }
   else if (a === 'reader') { const bb = S.books.find(x => x.np); if (!bb) { toast('ارفع كتاب الأول'); return; } openReader(bb.id); }
   else if (a === 'read') openReader(b.id, b.lp || 1);
+  else if (a === 'find') finder();
   else if (a === 'pair') openPair(b.id, b.lp || 1);
   else if (a === 'web') { b.web = 1; b.webDone = 0; b.err = null; await save(b); enqueue(b.id); render(); }
   else if (a === 'savecfg') { CFG.key = $('#k').value.trim(); CFG.model = $('#m').value.trim() || CFG0.model; CFG.minr = Math.max(25, +$('#mr').value || 25); CFG.chunk = Math.max(1500, +$('#ck').value || 5000); CFG.par = Math.max(1, Math.min(6, +$('#par').value || 3)); CFG.ocr = $('#ocr').value; ['y', 'g', 'p', 'b'].forEach(c => CFG.cl[c] = $('#cl' + c).value.trim() || CFG0.cl[c]); CFG.pf = $('#pf').value; CFG.ps = $('#ps').value; saveCfg(); toast('اتحفظ'); resumeAll(); }
@@ -158,6 +173,20 @@ function bookMenu() {
     else if (m === 'web') { b.web = 1; b.webDone = 0; b.err = null; await save(b); enqueue(b.id); render(); }
     else if (m === 'ren') { const n = prompt('الاسم الجديد', b.title); if (n && n.trim()) { b.title = n.trim(); await save(b); render(); } }
     else if (m === 'del') { if (confirm('حذف الكتاب وملخصه وتعليقاتك؟')) { await dbDel(b.id); S.books = S.books.filter(x => x !== b); S.cur = null; S.view = 'lib'; render(); } }
+  };
+}
+function finder() {
+  const d = document.createElement('div'); d.className = 'sh';
+  d.innerHTML = `<div class="shi"><b>🔎 دوّر على كتاب</b><input id="fq" type="text" placeholder="اسم الكتاب أو رابطه"><div class="row"><button class="btn p" data-go="1">ابحث</button><button class="btn" data-x="1">إغلاق</button></div><div id="fr" class="sm">هدوّر في الإنترنت وأقولك الكتاب متاح مجانًا ولا لأ، ومعاه الروابط.</div></div>`;
+  document.body.appendChild(d); let ctl = null, last = null;
+  d.onclick = async e => {
+    const t = e.target; if (t === d || t.dataset.x) { if (ctl) ctl.abort(); d.remove(); return; }
+    if (t.dataset.web) { const o = last, b = newBook(o.title || 'كتاب', 'web'); b.author = o.author || ''; b.authorSet = b.author ? 1 : 0; b.prepDone = 1; b.metaDone = 1; b.web = 1; b.status = 'new'; await save(b); S.books.push(b); d.remove(); S.cur = b; S.view = 'book'; S.tab = 'sum'; render(); enqueue(b.id); return; }
+    if (!t.dataset.go) return; const q = $('#fq').value.trim(); if (!q) return; const out = $('#fr'); out.textContent = '⏳ بدوّر…'; ctl = new AbortController();
+    try {
+      const o = await findBook(q, ctl.signal); last = o; const badge = o.free === 'yes' ? '✅ متاح مجانًا' : o.free === 'no' ? '💰 مش مجاني (مدفوع)' : '❔ مقدرتش أتأكد إنه مجاني';
+      out.innerHTML = `<div class="bt">${esc(o.title || q)}</div><div class="sm">${o.author ? '✍️ ' + esc(o.author) : ''}</div><div style="margin:6px 0"><b>${badge}</b></div><div class="sm">${esc(o.summary || '')}</div>` + (o.links || []).map(l => `<div class="ev"><a href="${esc(l.url)}" target="_blank" rel="noopener" style="color:#93c5fd">${esc(l.label || l.url)}</a> ${l.note ? '• ' + esc(l.note) : ''}</div>`).join('') + `<div class="row"><button class="btn" data-web="1">🌐 لخّصه من الإنترنت (من غير ما أحمّله)</button></div><div class="sm">لو نزّلت الكتاب من الرابط، ارفعه من «📚 رفع كتب» وهيتلخّص عادي.</div>`;
+    } catch (er) { out.textContent = '⚠ ' + (er.message || er); }
   };
 }
 async function shareFile(name, text, mime) {

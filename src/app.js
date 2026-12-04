@@ -14,7 +14,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([workerText],
 const $ = (s, r = document) => r.querySelector(s);
 const A4 = [595, 842], MAXP = 4;
 const COLORS = ['#e11d1d', '#111111', '#1d4ed8', '#16a34a', '#f59e0b'];
-const S = { nstyle: 'typed', sel: null, mode: 'draw', lang: 'ara+eng', tool: 'pen', color: COLORS[0], width: 0.0035, finger: false, orient: 'column', panes: [], active: null };
+const S = { nstyle: 'typed', sel: null, mode: 'draw', lang: 'ara+eng', tool: 'pen', color: COLORS[0], width: 0.0035, finger: (() => { try { return localStorage.getItem('ep:finger') === '1'; } catch (e) { return false; } })(), orient: 'column', panes: [], active: null };
 let uid = 0;
 
 /* ---------- IndexedDB autosave ---------- */
@@ -59,7 +59,7 @@ document.body.innerHTML = `
   <button data-a="lang" id="bl" hidden><b>🔤</b><small>لغة: عربي+EN</small></button>
   <button data-t="er"><b>🧽</b><small>ممحاة</small></button>
   <button data-a="undo"><b>↶</b><small>تراجع</small></button>
-  <button data-a="finger" id="bf"><b>☝️</b><small>إصبع: لا</small></button>
+  <button data-a="finger" id="bf"><b>☝️</b><small>الكتابة بالإصبع: ${S.finger ? 'نعم' : 'لا'}</small></button>
  </div><div class="cw"><span id="cols"></span><input id="wd" type="range" min="1" max="12" value="4" title="السمك"></div></section>
  <section class="bx"><h3>🖥 العرض</h3><div class="tl">
   <button data-a="orient"><b>⇅</b><small>تقسيم</small></button>
@@ -303,6 +303,7 @@ function wireInput(p) {
   const isPen = e => e.pointerType === 'pen' || e.pointerType === 'mouse' || (S.finger && e.pointerType === 'touch');
   body.addEventListener('pointerdown', e => {
     body.setPointerCapture(e.pointerId);
+    if (e.pointerType === 'touch' && !S.finger) { try { if (!localStorage.getItem('ep:hint')) { localStorage.setItem('ep:hint', '1'); toast('لو جوالك من غير قلم: دوس زرار ☝️ «الكتابة بالإصبع» عشان تكتب بإيدك'); } } catch (x) { } }
     if (isPen(e)) {
       const g = pageAt(e) || p.pages.find(x => { const r = x.el.getBoundingClientRect(); return e.clientY >= r.top && e.clientY <= r.bottom; });
       if (!g) return;
@@ -504,7 +505,7 @@ document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
   if (a === 'open') fileIn.click();
   if (a === 'draft') addPane('draft', 'مسودة', [{ w: A4[0], h: A4[1], strokes: [] }]);
   if (a === 'nb') addPane('nb', 'نوت بوك', [{ w: A4[0], h: A4[1], strokes: [] }]);
-  if (a === 'finger') { S.finger = !S.finger; b.querySelector('small').textContent = 'إصبع: ' + (S.finger ? 'نعم' : 'لا'); b.classList.toggle('on', S.finger); }
+  if (a === 'finger') { S.finger = !S.finger; b.querySelector('small').textContent = 'الكتابة بالإصبع: ' + (S.finger ? 'نعم' : 'لا'); b.classList.toggle('on', S.finger); try { localStorage.setItem('ep:finger', S.finger ? '1' : '0'); } catch (e) { } toast(S.finger ? 'تمام — اكتب بإصبعك أو بالقلم. للتمرير والتكبير استخدم إصبعين.' : 'القلم بس هو اللي بيكتب، والإصبع للتمرير.'); }
   if (a === 'undo') undo();
   if (a === 'save') savePane(false);
   if (a === 'share') savePane(true);

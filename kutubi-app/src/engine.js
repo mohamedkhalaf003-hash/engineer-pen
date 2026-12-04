@@ -163,6 +163,21 @@ async function webStep(b, sig) {
   b.chunks = [{ a: 1, b: b.np || 1, w: b.words || 0, tree: out.nodes, people: out.people, sw: w, ok: 1, web: 1 }]; await trPut(b.id, 0, { tree: out.nodes, people: out.people }); b.webDone = 1; b.status = 'done'; await save(b); return true;
 }
 
+/* ---------- البحث عن كتاب (اسم أو رابط) ---------- */
+export async function findBook(q, sig) {
+  if (!CFG.key) throw new Error('حط مفتاح Claude الأول من ⚙');
+  const ask = `ابحث على الإنترنت عن هذا الكتاب (قد يكون اسم كتاب أو رابط): ${q}\n\nحدّد: العنوان الصحيح والمؤلف، وهل الكتاب متاح مجانًا بشكل قانوني (مثل: مؤلفه أتاحه مجانًا، أو ملك عام، أو نسخة رسمية مجانية من الناشر أو المؤلف أو مكتبة رقمية معروفة) أم هو بمقابل فقط أم غير معروف، مع روابط فعلية وجدتها في بحثك (لا تخترع رابطًا). لا تُدرج روابط لنسخ مقرصنة.\nاختم ردك بكتلة JSON واحدة فقط بهذا الشكل بدون أي نص بعدها:\n{"title":"","author":"","free":"yes|no|unknown","summary":"سطرين عن الكتاب","links":[{"url":"","label":"","note":"مجاني/مدفوع/معاينة"}]}`;
+  let messages = [{ role: 'user', content: ask }], text = '';
+  for (let k = 0; k < 5; k++) {
+    const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: sig, headers: hdr(), body: JSON.stringify({ model: CFG.model, max_tokens: 3000, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 6 }], messages }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(/web search/i.test((j.error && j.error.message) || '') ? 'البحث على الإنترنت مش مفعّل في حساب Claude بتاعك (Console)' : ((j.error && j.error.message) || 'خطأ ' + r.status));
+    text = (j.content || []).filter(x => x.type === 'text').map(x => x.text).join('\n');
+    if (j.stop_reason === 'pause_turn') { messages = [messages[0], { role: 'assistant', content: j.content }]; continue; } break;
+  }
+  const m = text.match(/\{[\s\S]*\}\s*$/) || text.match(/\{[\s\S]*\}/); if (!m) throw new Error('ملقيتش نتيجة واضحة');
+  try { const o = JSON.parse(m[0]); o.links = (o.links || []).filter(l => /^https?:\/\//.test(l.url || '')); return o; } catch (e) { throw new Error('النتيجة جت بصيغة مش مفهومة — جرّب تاني'); }
+}
+
 /* ---------- الطابور ---------- */
 let Q = [], busy = false, wl = null;
 const wake = async () => { try { if ('wakeLock' in navigator && !wl) { wl = await navigator.wakeLock.request('screen'); wl.addEventListener('release', () => wl = null); } } catch (e) { } };

@@ -501,11 +501,16 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid 
 
 /* ---------- الرئيسية / الأذكار / المصحف ---------- */
 let dk = Math.floor(Math.random() * DHK.length), dkn = 0;
-setInterval(() => { const h = $('#dhk'); if (!h || tab !== 'home') return; dk = (dk + 1) % DHK.length; const t = h.querySelector('.dt'), r = h.querySelector('.dr'); h.classList.add('fd'); setTimeout(() => { if (t) { t.textContent = DHK[dk].t; t.style.fontSize = DHK[dk].t.length > 120 ? '19px' : ''; } if (r) r.textContent = DHK[dk].s; h.classList.remove('fd'); }, 350); }, 12000);
+const dkHist = [dk]; let dkp = 0, dkTm = 0;
+function dkGo(dir) { if (dir < 0) { if (dkp > 0) { dkp--; dk = dkHist[dkp]; } } else if (dkp < dkHist.length - 1) { dkp++; dk = dkHist[dkp]; } else { dk = (dk + 1) % DHK.length; dkHist.push(dk); dkp = dkHist.length - 1; if (dkHist.length > 300) { dkHist.shift(); dkp--; } } }
+function dkShow(dir) { const h = $('#dhk'); if (!h) return; dkGo(dir); const t = h.querySelector('.dt'), r = h.querySelector('.dr'); h.classList.add('fd'); setTimeout(() => { if (t) { t.textContent = DHK[dk].t; t.style.fontSize = DHK[dk].t.length > 120 ? '19px' : ''; } if (r) r.textContent = DHK[dk].s; dkn = 0; const n = $('#dkn'); if (n) n.textContent = 0; h.classList.remove('fd'); }, 250); }
+const dkRestart = () => { clearInterval(dkTm); dkTm = setInterval(() => { if ($('#dhk') && tab === 'home') dkShow(1); }, 6000); };
+dkRestart();
+async function dkCopy(btn) { const txt = cleanZ(DHK[dk].t).trim(); try { await navigator.clipboard.writeText(txt); } catch (e) { const a = document.createElement('textarea'); a.value = txt; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); } catch (x) { } a.remove(); } if (btn) { const o = btn.textContent; btn.textContent = '✓ اتنسخ'; setTimeout(() => btn.textContent = o, 1200); } }
 const cleanZ = z => String(z).replace(/^\(\(\s*/, '').replace(/\s*\)\)\.?$/, '');
 const AR9 = n => String(n).replace(/\d/g, c => '٠١٢٣٤٥٦٧٨٩'[c]);
 function dhikrCard() {
-  return `<div class="dhk" id="dhk"><div class="dt"${DHK[dk].t.length > 120 ? ' style="font-size:19px"' : ''}>${esc(DHK[dk].t)}</div><div class="dr">${esc(DHK[dk].s)}</div><div class="dh">اضغط للعدّ <span id="dkn">${dkn}</span> • <button class="lk" data-dknext="1">ذكر آخر ↻</button></div></div>`;
+  return `<div class="dhk" id="dhk"><div class="dt"${DHK[dk].t.length > 120 ? ' style="font-size:19px"' : ''}>${esc(DHK[dk].t)}</div><div class="dr">${esc(DHK[dk].s)}</div><div class="dh">اضغط للعدّ <span id="dkn">${dkn}</span></div><div class="dka"><button data-dkprev="1" title="الذكر السابق">›</button><button data-dknext="1" title="الذكر التالي">‹</button><button data-dkcopy="1">📋 نسخ</button></div></div>`;
 }
 function vHome() {
   const d = new Date(), t = iso(d), pct = dayPct(t), di = dIdx(d), wk = [];
@@ -569,7 +574,9 @@ function adkTap(i) {
 document.addEventListener('click', e => {
   const t = e.target.closest('button,[data-ak],[data-qa],#dhk'); if (!t) return;
   if (t.id === 'dhk') { dkn++; const n = $('#dkn'); if (n) n.textContent = dkn; return; }
-  if (t.dataset.dknext) { e.stopPropagation(); dk = (dk + 1) % DHK.length; dkn = 0; const h = $('#dhk'); if (h) h.outerHTML = dhikrCard(); return; }
+  if (t.dataset.dknext) { e.stopPropagation(); dkShow(1); dkRestart(); return; }
+  if (t.dataset.dkprev) { e.stopPropagation(); dkShow(-1); dkRestart(); return; }
+  if (t.dataset.dkcopy) { e.stopPropagation(); dkCopy(t); return; }
   if (t.dataset.adk) { adkCat = t.dataset.adk; tab = 'adhkar'; $('#view').scrollTop = 0; render(); return; }
   if (t.dataset.ak !== undefined) { adkTap(+t.dataset.ak); return; }
   if (t.dataset.akreset) { (S.adk = S.adk || {})[adkKey(adkCat)] = {}; save(); render(); return; }
