@@ -1,6 +1,6 @@
 import * as pdfjs from 'pdfjs-dist/build/pdf.min.mjs';
 import workerText from './worker.js';
-import { S, CFG, wc, save, bookById, getFile, putFile, pgGet, pgPut, pagesRange, trPut, toast, fmtT, nodeWords, isDone, loadTrees, BASE_RULES, KIND_FIKR, KIND_SHARIA, PEOPLE_RULE, BS } from './core.js';
+import { S, CFG, wc, save, bookById, getFile, putFile, pgGet, pgPut, pagesRange, trPut, toast, fmtT, nodeWords, isDone, loadTrees, BASE_RULES, KIND_FIKR, KIND_SHARIA, PEOPLE_RULE, STYLE_RULE, BS } from './core.js';
 import { extractText, extOf, paginate, guessKind } from './parse.js';
 export { pdfjs };
 export const hooks = { patch() { }, render() { } };
@@ -8,6 +8,7 @@ export const hooks = { patch() { }, render() { } };
 let _pw = 0; export const pdfInit = () => { if (!_pw) { pdfjs.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([workerText], { type: 'text/javascript' })); _pw = 1; } };
 export const openPdf = async blob => { pdfInit(); return pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), useSystemFonts: true, disableFontFace: true }).promise; };
 export async function pageCanvas(doc, n, scale) { const p = await doc.getPage(n), v = p.getViewport({ scale }), c = document.createElement('canvas'); c.width = v.width; c.height = v.height; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); await p.render({ canvasContext: g, viewport: v }).promise; return c; }
+const garbled = t => { if (t.length < 30) return false; const bad = (t.match(/[\uFB50-\uFDFF\uFE70-\uFEFF\uE000-\uF8FF\uFFFD]/g) || []).length; return bad / t.length > 0.25; };
 async function pageText(doc, n) { const tc = await (await doc.getPage(n)).getTextContent(); let s = ''; tc.items.forEach(it => { s += it.str; s += it.hasEOL ? '\n' : (it.str && !/\s$/.test(it.str) ? ' ' : ''); }); return s.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim(); }
 
 /* ---------- قراءة الصور (تلقائي) ---------- */
@@ -57,7 +58,7 @@ export function planChunks(wcs) {
   return ch.map(c => Object.assign(c, { tree: null, ok: 0 }));
 }
 async function summarizeChunk(b, i, signal) {
-  const c = b.chunks[i], ratio = Math.max(25, +CFG.minr || 25) / 100, need = Math.ceil(c.w * ratio), sys = (b.kind === 'sharia' ? CFG.ps : CFG.pf) + PEOPLE_RULE;
+  const c = b.chunks[i], ratio = Math.max(25, +CFG.minr || 25) / 100, need = Math.ceil(c.w * ratio), sys = (b.kind === 'sharia' ? CFG.ps : CFG.pf) + PEOPLE_RULE + STYLE_RULE;
   let prev = ''; for (let k = i - 1; k >= Math.max(0, i - 6); k--) { if (b.chunks[k].tree) { prev = b.chunks[k].tree.slice(-3).map(n => n.t).join(' | '); break; } }
   const pages = await pagesRange(b.id, c.a, c.b); let body = ''; pages.forEach((t, k) => { body += `\n[ص ${c.a + k}]\n${t}\n`; });
   const head = `الكتاب: ${b.title}\nالجزء ${i + 1} من ${b.chunks.length} (الصفحات ${c.a}–${c.b})\n${prev ? 'آخر عناوين جزء سابق (للاستمرار في نفس السياق): ' + prev + '\n' : ''}عدد كلمات النص: ${c.w}\nالحد الأدنى المطلوب للملخص: ${need} كلمة (${Math.round(ratio * 100)}% من النص) — كلما كان الملخص أوفى كان أفضل.\n\n===== نص الكتاب =====`;
@@ -88,7 +89,7 @@ async function prepare(b, sig) {
   S.running.stage = 'read'; S.running.msg = 'جارٍ قراءة الكتاب…'; hooks.patch();
   if (b.fmt === 'pdf') {
     const doc = await openPdf(await getFile(b.id)); b.np = doc.numPages; b.words = b.words || 0;
-    const fin = await prepPages(b, sig, async (k, sg) => { let t = await pageText(doc, k + 1); if (wc(t) < 15) { const c = await pageCanvas(doc, k + 1, S.native ? 2 : 2.4); try { const o = await ocrCanvas(c, sg); if (wc(o) > wc(t)) t = o; } finally { c.width = c.height = 0; } } return t; }, b.np, 'قراءة الكتاب');
+    const fin = await prepPages(b, sig, async (k, sg) => { let t = await pageText(doc, k + 1); if (garbled(t)) t = ''; if (wc(t) < 15) { const c = await pageCanvas(doc, k + 1, S.native ? 2 : 2.4); try { const o = await ocrCanvas(c, sg); if (wc(o) > wc(t)) t = o; } finally { c.width = c.height = 0; } } return t; }, b.np, 'قراءة الكتاب');
     await dropPool(); if (!fin) return false; try { doc.destroy(); } catch (e) { }
   } else if (b.fmt === 'img') {
     const imgs = await getFile(b.id); b.np = imgs.length;
@@ -120,6 +121,48 @@ async function summarizeAll(b, sig) {
   if (b.chunks.every(isDone)) { b.status = 'done'; await save(b); return true; } return false;
 }
 
+/* ---------- بيانات الكتاب (مؤلف/نوع/مشكلة) ---------- */
+const META = { name: 'meta', description: 'بيانات الكتاب', input_schema: { type: 'object', properties: { author: { type: 'string', description: 'اسم المؤلف كما هو على الغلاف أو أول الكتاب، فارغ إن لم يظهر' }, book_title: { type: 'string' }, kind: { type: 'string', enum: ['fikr', 'sharia'], description: 'فكري أو شرعي' }, readable: { type: 'boolean', description: 'هل النص المعطى مقروء ومفهوم وسليم؟' }, issue: { type: 'string', description: 'لو غير مقروء: ما المشكلة' } }, required: ['author', 'kind', 'readable'] } };
+async function callMeta(user, signal) {
+  for (let a = 0; a < 3; a++) {
+    let r; try { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal, headers: hdr(), body: JSON.stringify({ model: CFG.model, max_tokens: 800, system: 'استخرج بيانات الكتاب من النص المعطى فقط. لا تخمّن اسم مؤلف غير ظاهر.', tools: [META], tool_choice: { type: 'tool', name: 'meta' }, messages: [{ role: 'user', content: user }] }) }); } catch (e) { if (e.name === 'AbortError') throw e; await sleep(3000); continue; }
+    if (r.status === 429 || r.status >= 500) { await sleep(6000 * (a + 1)); continue; }
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error((j.error && j.error.message) || ('خطأ ' + r.status));
+    const tu = (j.content || []).find(x => x.type === 'tool_use'); return tu && tu.input;
+  }
+  return null;
+}
+const authorGuess = t => { const m = /(?:تأليف|المؤلف|تصنيف|لمؤلفه|للإمام|للشيخ|للدكتور|بقلم)\s*[:：]?\s*([^\n]{3,50})/.exec(t); return m ? m[1].trim() : ''; };
+async function metaStep(b, sig) {
+  S.running.msg = 'بتعرّف على الكتاب (المؤلف والنوع)…'; hooks.patch();
+  const first = (await pagesRange(b.id, 1, Math.min(b.np, 3))).map(x => x.slice(0, 2500)).join('\n---\n'), last = (await pagesRange(b.id, b.np, b.np))[0] || '';
+  if (!b.author && !b.authorSet) b.author = authorGuess(first);
+  if (CFG.key) { try { const m = await callMeta(`اسم الملف: ${b.title}\n\nأول صفحات الكتاب:\n${first}\n\nآخر صفحة:\n${last.slice(0, 800)}`, sig); if (m) { if (!b.authorSet && m.author && m.author.length < 80) b.author = m.author.trim(); if (!b.kindUser && m.kind) b.kind = m.kind; if (m.readable === false) b.problem = 'النص ده مش واضح/مش مقروء كويس' + (m.issue ? ' (' + m.issue + ')' : ''); } } catch (e) { if (e.name === 'AbortError') throw e; } }
+  const per = b.np ? b.words / b.np : 0;
+  if (b.words < 200 || (b.np >= 5 && per < 12)) { b.problem = 'مقدرتش أطلّع نص كافي من الكتاب ده (' + b.words + ' كلمة بس)'; b.severe = 1; }
+  else if (b.np >= 5 && per < 40 && !b.problem) b.problem = 'النص المستخرج قليل (متوسط ' + Math.round(per) + ' كلمة للصفحة) — ممكن الكتاب فيه رسومات أو صور';
+  b.metaDone = 1; await save(b);
+}
+
+/* ---------- لو الكتاب فيه مشكلة: من الإنترنت ---------- */
+async function webStep(b, sig) {
+  if (!CFG.key) throw Object.assign(new Error('حط مفتاح Claude في الإعدادات'), { fatal: 1 });
+  S.running.msg = 'الكتاب ده فيه مشكلة معايا — بدوّر عليه في الإنترنت…'; S.running.pct = 20; hooks.patch();
+  const q = `ابحث على الإنترنت عن كتاب «${b.title}»${b.author ? ' للمؤلف ' + b.author : ''} (فهرسه، أبوابه وفصوله بترتيبها، ملخصاته، ونصه إن وُجد من مصدر موثوق). اكتب نتائج مفصّلة ومنظمة بترتيب أبواب الكتاب: لكل باب/فصل أهم أفكاره وأدلته، مع ذكر المصدر (الرابط) لكل معلومة. لا تخترع؛ وإن لم تجد معلومات كافية فاذكر ذلك صراحة.`;
+  let messages = [{ role: 'user', content: q }], text = '';
+  for (let k = 0; k < 6; k++) {
+    const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: sig, headers: hdr(), body: JSON.stringify({ model: CFG.model, max_tokens: 8000, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 10 }], messages }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(/web search/i.test((j.error && j.error.message) || '') ? 'البحث على الإنترنت مش مفعّل في حساب Claude بتاعك (Console)' : ((j.error && j.error.message) || 'خطأ ' + r.status)), { fatal: 1 });
+    text += (j.content || []).filter(x => x.type === 'text').map(x => x.text).join('\n') + '\n';
+    if (j.stop_reason === 'pause_turn') { messages = [messages[0], { role: 'assistant', content: j.content }]; continue; } break;
+  }
+  if (wc(text) < 150) throw new Error('ملقيتش معلومات كافية عن الكتاب في الإنترنت');
+  S.running.msg = 'بنظّم اللي لقيته في شجرة…'; S.running.pct = 70; hooks.patch();
+  const sys = (b.kind === 'sharia' ? CFG.ps : CFG.pf) + PEOPLE_RULE + STYLE_RULE + '\nملاحظة: النص المعطى نتائج بحث من الإنترنت عن الكتاب وليس نص الكتاب نفسه. نظّمها بترتيب أبواب الكتاب، واحتفظ بالمصدر (الرابط) في ev لكل معلومة، وابدأ بعقدة أولى عنوانها «⚠ ملخص من الإنترنت — مش من نص الكتاب». لا تضف شيئًا غير موجود في النتائج.';
+  const out = await callClaude(sys, `الكتاب: ${b.title}${b.author ? ' — ' + b.author : ''}\n\n===== نتائج البحث =====\n${text}`, sig), w = out.nodes.reduce((a, n) => a + nodeWords(n), 0);
+  b.chunks = [{ a: 1, b: b.np || 1, w: b.words || 0, tree: out.nodes, people: out.people, sw: w, ok: 1, web: 1 }]; await trPut(b.id, 0, { tree: out.nodes, people: out.people }); b.webDone = 1; b.status = 'done'; await save(b); return true;
+}
+
 /* ---------- الطابور ---------- */
 let Q = [], busy = false, wl = null;
 const wake = async () => { try { if ('wakeLock' in navigator && !wl) { wl = await navigator.wakeLock.request('screen'); wl.addEventListener('release', () => wl = null); } } catch (e) { } };
@@ -134,7 +177,11 @@ async function pipeline(b) {
   S.running = { id: b.id, msg: 'بدأ…', pct: 0 }; S.abort = new AbortController(); const sig = S.abort.signal; wake(); hooks.render();
   try {
     if (!b.prepDone) { const ok = await prepare(b, sig); if (!ok) { S.running = null; hooks.render(); return; } hooks.render(); }
-    if (!b.chunks.length) { toast('مفيش نص في الكتاب'); }
+    if (!b.metaDone) await metaStep(b, sig);
+    if (b.problem && b.severe && !b.webDone && b.web == null) { b.web = 1; await save(b); toast('⚠ الكتاب ده فيه مشكلة معايا (' + b.problem + ') — هشتغل عليه من الإنترنت'); }
+    if (b.web && !b.webDone) { try { if (await webStep(b, sig)) toast('خلص «' + b.title.slice(0, 30) + '» من الإنترنت ✅'); } catch (e) { if (e.name === 'AbortError') throw e; b.err = e.message; await save(b); toast('الإنترنت: ' + e.message); } }
+    else if (b.webDone) { }
+    else if (!b.chunks.length) { toast('مفيش نص في الكتاب'); }
     else if (!CFG.key) { toast('حط مفتاح Claude مرة واحدة من ⚙ وهيكمّل لوحده'); }
     else { const ok = await summarizeAll(b, sig); if (ok) toast('خلص تلخيص «' + b.title.slice(0, 30) + '» ✅'); }
   } catch (e) { if (e.name !== 'AbortError') { toast('وقف: ' + (e.message || e)); if (!b.prepDone) { b.err = e.message; await save(b); } } }

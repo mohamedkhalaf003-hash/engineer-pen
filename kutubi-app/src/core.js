@@ -105,3 +105,12 @@ export const toHtml = b => {
   const ptab = pp.length ? `<h2>فهرس الأعلام</h2><table><tr><th>العَلَم</th><th>نبذة</th><th>أشهر كتبه</th><th>في الموضوع</th><th>ص</th></tr>${pp.map(p => `<tr><td><b>${esc(p.n)}</b></td><td>${esc(p.b)}</td><td>${esc(p.w)}</td><td>${esc(p.r.slice(0, 3).join('؛ '))}</td><td>${esc(p.p.slice(0, 4).join('، '))}</td></tr>`).join('')}</table><p class="p">نبذة الأعلام وكتبهم من معرفة النموذج العامة وليست من نص الكتاب.</p>` : '';
   return `<!DOCTYPE html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>${esc(b.title)}</title><style>body{font-family:Tahoma,system-ui;max-width:860px;margin:20px auto;line-height:1.9;padding:0 14px}h1{border-bottom:3px solid #4338ca}.n{margin:6px 0;padding-right:14px;border-right:2px solid #c7d2fe}.ev{background:#f5f3ff;padding:4px 8px;border-radius:6px;font-size:.92em}.p{color:#6b7280;font-size:.8em}table{border-collapse:collapse;width:100%;font-size:.9em}td,th{border:1px solid #cbd5e1;padding:4px 6px;vertical-align:top}th{background:#eef2ff}</style><h1>${esc(b.title)}</h1>${r(treeOf(b), 0)}${ptab}</html>`;
 };
+
+/* ---------- المؤلفون ---------- */
+export const STYLE_RULE = `\n8) الأسلوب: ادخل في صلب الموضوع مباشرة؛ لا إيجاز مخلّ بالمعنى ولا إطالة مملة ولا حشو ولا مقدمات إنشائية؛ كل جملة تحمل معلومة أو دليلًا. رتّب الأفكار بترتيب الكتاب وأرقام صفحاته (p) بدقة.`;
+export const authorKey = n => String(n || '').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\(.*?\)|رحمه الله|حفظه الله|رضي الله عنه/g, ' ').replace(/(^|\s)(الشيخ|الامام|العلامه|الدكتور|الاستاذ|الحافظ|المهندس|د\.|ا\.د\.)(?=\s)/g, ' ').replace(/[.,،:;]/g, ' ').replace(/\s+/g, ' ').trim();
+export function authorsOf(books) {
+  const m = new Map();
+  books.forEach(b => { const nm = (b.author || '').trim(), k = nm ? authorKey(nm) : ''; const key = k || '_', e = m.get(key) || { name: k ? nm : 'مؤلف غير محدد', key, books: [] }; if (k && nm.length > e.name.length) e.name = nm; e.books.push(b); m.set(key, e); });
+  return [...m.values()].sort((a, b) => (a.key === '_') - (b.key === '_') || a.name.localeCompare(b.name, 'ar'));
+}

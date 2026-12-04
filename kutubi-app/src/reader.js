@@ -1,11 +1,12 @@
 import { S, CFG, $, esc, toast, bookById, save, getFile, pagesRange, inkGet, inkPut, wc, NATIVE, getNode, treeOf, loadTrees } from './core.js';
+import { ndHtml, sumHtml, toggleOpen, toggleCg, locate, revealNode, nodeSheet } from './tree.js';
 import { pdfjs, openPdf, pageCanvas, ocrCanvas, dropPool } from './engine.js';
 
 /* ---------- حالة القارئ ---------- */
 const PEN = ['#e11d48', '#2563eb', '#111827', '#16a34a'], HLC = { y: '#facc15', g: '#4ade80', p: '#f472b6', b: '#38bdf8' };
 let RD = null, penSeen = false; const INK = {}, DOCS = {}, IMGS = {}, GEO = {}, undo = [], inkT = {};
 const loadSt = () => { try { return JSON.parse(localStorage.getItem('kb:rd') || '{}'); } catch (e) { return {}; } };
-const saveSt = () => { if (!RD) return; localStorage.setItem('kb:rd', JSON.stringify({ panes: RD.panes.map(p => ({ id: p.id, page: p.page, spread: p.spread, zoom: p.zoom })), tool: RD.tool, pc: RD.pc, hc: RD.hc, sz: RD.sz })); };
+const saveSt = () => { if (!RD) return; localStorage.setItem('kb:rd', JSON.stringify({ panes: RD.panes.map(p => ({ kind: p.kind, sync: p.sync, id: p.id, page: p.page, spread: p.spread, zoom: p.zoom })), tool: RD.tool, pc: RD.pc, hc: RD.hc, sz: RD.sz })); };
 const loadInk = async id => INK[id] || (INK[id] = (await inkGet(id)) || {});
 const saveInk = id => { clearTimeout(inkT[id]); inkT[id] = setTimeout(() => inkPut(id, INK[id]), 500); };
 export const inkOf = loadInk;
@@ -19,23 +20,29 @@ const getImgs = async b => IMGS[b.id] || (IMGS[b.id] = await getFile(b.id));
 export function openReader(id, page) {
   const st = loadSt(); RD = { panes: (st.panes || []).filter(p => bookById(p.id)), tool: 'hand', pc: st.pc || 0, hc: st.hc || 'y', sz: st.sz || { pen: 3, hl: 4 }, act: 0 };
   if (!RD.panes.length) RD.panes = [{ id, page: 1, spread: 1, zoom: 1 }];
-  const p0 = RD.panes[0]; if (id && p0.id !== id) { p0.id = id; p0.page = (bookById(id) || {}).lp || 1; } if (page) p0.page = page; if (id && RD.panes.length > 1 && !RD.panes.some(p => p.id === id)) RD.panes[0].id = id;
+  if (!RD.panes.some(p => p.kind !== 'sum')) RD.panes.unshift({ id, page: 1, spread: 1, zoom: 1 });
+  const p0 = RD.panes.find(p => p.kind !== 'sum'); if (id && p0.id !== id) { p0.id = id; p0.page = (bookById(id) || {}).lp || 1; } if (page) p0.page = page; RD.panes.forEach(p => { if (p.kind === 'sum' && id) p.id = id; });
   p0.spread = p0.spread || 1; showReader();
 }
+export function openPair(id, page) {
+  const st = loadSt(), b = bookById(id) || {}; RD = { panes: [{ id, page: page || b.lp || 1, spread: 1, zoom: 1 }, { kind: 'sum', id, sync: true }], tool: 'hand', pc: st.pc || 0, hc: st.hc || 'y', sz: st.sz || { pen: 3, hl: 4 }, act: 0 }; showReader(); setTimeout(() => syncSums(id, RD.panes[0].page), 400);
+}
 export function closeReader() { saveSt(); const el = $('#rd'); if (el) el.remove(); RD = null; document.removeEventListener('keydown', keyH); S.rerender && S.rerender(); }
-const keyH = e => { if (!RD || e.target.matches('input,textarea,select')) return; if (e.key === 'ArrowLeft') flip(RD.act, 1); else if (e.key === 'ArrowRight') flip(RD.act, -1); else if (e.key === 'Escape') closeReader(); };
+const ab = () => (RD.panes[RD.act] && RD.panes[RD.act].kind !== 'sum') ? RD.act : RD.panes.findIndex(p => p.kind !== 'sum');
+const keyH = e => { if (!RD || e.target.matches('input,textarea,select')) return; if (e.key === 'ArrowLeft') flip(ab(), 1); else if (e.key === 'ArrowRight') flip(ab(), -1); else if (e.key === 'Escape') closeReader(); };
 function showReader() {
   let el = $('#rd'); if (!el) { el = document.createElement('div'); el.id = 'rd'; document.body.appendChild(el); }
   document.addEventListener('keydown', keyH);
   const tb = (t, ic, tt) => `<button class="rb${RD.tool === t ? ' on' : ''}" data-tool="${t}" title="${tt}">${ic}</button>`;
   const cols = RD.tool === 'pen' ? PEN.map(c => `<button class="rc${RD.pc === PEN.indexOf(c) ? ' on' : ''}" data-pc="${PEN.indexOf(c)}" style="background:${c}"></button>`).join('') : RD.tool === 'hl' ? Object.keys(HLC).map(k => `<button class="rc${RD.hc === k ? ' on' : ''}" data-hc="${k}" style="background:${HLC[k]}"></button>`).join('') : '';
   el.className = 'rd t-' + (RD.tool === 'hand' ? 'hand' : 'draw');
-  el.innerHTML = `<div class="rtop"><button class="rb" data-x="1">✕</button><span class="sp"></span>${[1, 2, 3].map(n => `<button class="rb${RD.panes.length === n ? ' on' : ''}" data-np="${n}" title="عدد الكتب">${n === 1 ? '▯' : n === 2 ? '▯▯' : '▯▯▯'}</button>`).join('')}<span class="sp"></span>${tb('hand', '✋', 'تمرير')}${tb('pen', '✏️', 'قلم')}${tb('hl', '🖍', 'هايلايت')}${tb('er', '🧽', 'ممحاة')}<button class="rb" data-undo="1" title="تراجع">↶</button>${cols}${RD.tool === 'pen' || RD.tool === 'hl' ? `<input type="range" class="rsz" min="1" max="10" value="${RD.sz[RD.tool]}" data-sz="1">` : ''}<span class="sp"></span><button class="rb" data-col="1" title="تجميع التظليلات">⭐</button></div><div class="rpanes" id="rpanes"></div>`;
+  el.innerHTML = `<div class="rtop"><button class="rb" data-x="1">✕</button><span class="sp"></span>${[1, 2, 3].map(n => `<button class="rb${RD.panes.length === n ? ' on' : ''}" data-np="${n}" title="عدد الكتب">${n === 1 ? '▯' : n === 2 ? '▯▯' : '▯▯▯'}</button>`).join('')}<button class="rb${RD.panes.some(p => p.kind === 'sum') ? ' on' : ''}" data-pair="1" title="الملخص جنب الكتاب">🌳</button><span class="sp"></span>${tb('hand', '✋', 'تمرير')}${tb('pen', '✏️', 'قلم')}${tb('hl', '🖍', 'هايلايت')}${tb('er', '🧽', 'ممحاة')}<button class="rb" data-undo="1" title="تراجع">↶</button>${cols}${RD.tool === 'pen' || RD.tool === 'hl' ? `<input type="range" class="rsz" min="1" max="10" value="${RD.sz[RD.tool]}" data-sz="1">` : ''}<span class="sp"></span><button class="rb" data-col="1" title="تجميع التظليلات">⭐</button></div><div class="rpanes" id="rpanes"></div>`;
   el.onclick = e => {
     const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
     if (d.x) closeReader(); else if (d.tool) { RD.tool = d.tool; saveSt(); showReader(); } else if (d.pc != null) { RD.pc = +d.pc; saveSt(); showReader(); } else if (d.hc) { RD.hc = d.hc; saveSt(); showReader(); } else if (d.undo) doUndo();
-    else if (d.np) { const n = +d.np; while (RD.panes.length < n) { const l = RD.panes[RD.panes.length - 1]; RD.panes.push({ id: l.id, page: l.page, spread: 1, zoom: 1 }); } RD.panes.length = n; saveSt(); showReader(); }
-    else if (d.col) collectSheet(bookById(RD.panes[RD.act].id));
+    else if (d.np) { const n = +d.np; while (RD.panes.length < n) { const l = RD.panes[RD.panes.length - 1]; RD.panes.push({ id: l.id, page: l.page || 1, spread: 1, zoom: 1 }); } RD.panes.length = n; saveSt(); showReader(); }
+    else if (d.pair) { const sp = RD.panes.findIndex(p => p.kind === 'sum'); if (sp >= 0) RD.panes.splice(sp, 1); else { const bp = RD.panes[ab()]; RD.panes.push({ kind: 'sum', id: bp.id, sync: true }); if (RD.panes.length > 3) RD.panes.splice(1, 1); } saveSt(); showReader(); setTimeout(() => { const bp = RD.panes[ab()]; syncSums(bp.id, bp.page); }, 300); }
+    else if (d.col) collectSheet(bookById(RD.panes[ab()].id));
   };
   const sz = el.querySelector('[data-sz]'); if (sz) sz.oninput = () => { RD.sz[RD.tool] = +sz.value; saveSt(); };
   const wrap = $('#rpanes'); wrap.className = 'rpanes n' + RD.panes.length; wrap.innerHTML = RD.panes.map((p, i) => `<div class="pane" data-i="${i}"></div>`).join('');
@@ -44,21 +51,22 @@ function showReader() {
 
 /* ---------- لوحة (كتاب) ---------- */
 async function renderPane(i) {
+  if (RD.panes[i] && RD.panes[i].kind === 'sum') return renderSum(i);
   const P = RD.panes[i], el = RD.el = $('#rd'), pe = el.querySelector(`.pane[data-i="${i}"]`); if (!pe) return; const b = bookById(P.id); if (!b) return;
   P.page = Math.max(1, Math.min(b.np || 1, P.page)); b.lp = P.page; const tok = P.tok = (P.tok || 0) + 1;
   pe.innerHTML = `<div class="ph"><select class="bsel" data-sel="${i}">${S.books.filter(x => x.np).map(x => `<option value="${x.id}"${x.id === P.id ? ' selected' : ''}>${esc(x.title.slice(0, 40))}</option>`).join('')}</select><div class="pn"><button class="rb" data-fl="1" title="التالي">›</button><input type="number" class="pgi" min="1" max="${b.np}" value="${P.page}" data-pgi="${i}"><span class="sm">/ ${b.np}</span><button class="rb" data-fl="-1" title="السابق">‹</button><button class="rb${P.spread === 2 ? ' on' : ''}" data-sp="1" title="صفحة / صفحتين">${P.spread === 2 ? '📖' : '📄'}</button><button class="rb" data-z="-1">−</button><button class="rb" data-z="1">+</button></div></div><div class="pb2"></div>`;
   const body = pe.querySelector('.pb2');
   pe.onpointerdown = () => { RD.act = i; };
   pe.querySelector('.ph').onclick = e => { const t = e.target.closest('button'); if (!t) return; if (t.dataset.fl) flip(i, +t.dataset.fl); else if (t.dataset.sp) { P.spread = P.spread === 2 ? 1 : 2; saveSt(); renderPane(i); } else if (t.dataset.z) { P.zoom = Math.max(.6, Math.min(3, (P.zoom || 1) + .25 * +t.dataset.z)); saveSt(); renderPane(i); } };
-  pe.querySelector('.bsel').onchange = e => { P.id = e.target.value; P.page = (bookById(P.id) || {}).lp || 1; saveSt(); renderPane(i); };
-  pe.querySelector('.pgi').onchange = e => { P.page = +e.target.value || 1; saveSt(); renderPane(i); };
+  pe.querySelector('.bsel').onchange = e => { P.id = e.target.value; P.page = (bookById(P.id) || {}).lp || 1; RD.panes.forEach(q => { if (q.kind === 'sum') q.id = P.id; }); saveSt(); showReader(); setTimeout(() => syncSums(P.id, P.page), 300); };
+  pe.querySelector('.pgi').onchange = e => { P.page = +e.target.value || 1; saveSt(); renderPane(i); syncSums(P.id, P.page); };
   let sx = 0, sy = 0; body.ontouchstart = e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }; body.ontouchend = e => { if (RD.tool !== 'hand' || (P.zoom || 1) > 1.05) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; if (Math.abs(dx) > 70 && Math.abs(dy) < 45) flip(i, dx > 0 ? 1 : -1); };
   const pages = P.spread === 2 ? [P.page, P.page + 1] : [P.page], holder = document.createElement('div'); holder.className = 'spread'; body.appendChild(holder);
   await loadInk(b.id); const bw = body.clientWidth || 360, Wd = Math.max(200, Math.min(900, Math.floor((bw - 14 * (pages.length + 1)) / pages.length)) * (P.zoom || 1));
   for (const n of pages) { if (n > b.np || tok !== P.tok) continue; holder.appendChild(await buildPage(P, b, n, Wd, tok)); }
   save(b);
 }
-function flip(i, d) { const P = RD.panes[i], b = bookById(P.id); if (!b) return; const step = (P.spread === 2 ? 2 : 1) * d; const np = Math.max(1, Math.min(b.np, P.page + step)); if (np === P.page) return; P.page = np; saveSt(); renderPane(i); }
+function flip(i, d) { const P = RD.panes[i]; if (!P || P.kind === 'sum') return; const b = bookById(P.id); if (!b) return; const step = (P.spread === 2 ? 2 : 1) * d; const np = Math.max(1, Math.min(b.np, P.page + step)); if (np === P.page) return; P.page = np; saveSt(); renderPane(i); syncSums(P.id, np); }
 
 /* ---------- صفحة ---------- */
 async function buildPage(P, b, n, Wd, tok) {
@@ -102,7 +110,7 @@ function attach(pg, ink, b, n) {
 function doUndo() {
   const u = undo.pop(); if (!u) return; const a = INK[u.id][u.n] || (INK[u.id][u.n] = []);
   if (u.t === 'add') { const k = a.indexOf(u.s); if (k >= 0) a.splice(k, 1); } else u.items.sort((x, y) => x.k - y.k).forEach(it => a.splice(Math.min(it.k, a.length), 0, it.s));
-  saveInk(u.id); RD.el.querySelectorAll('.pg').forEach(pg => { if (pg._b.id === u.id && pg._n === u.n) redraw(pg.querySelector('.ink'), a); });
+  saveInk(u.id); RD.el.querySelectorAll('div.pg').forEach(pg => { if (pg._b.id === u.id && pg._n === u.n) redraw(pg.querySelector('.ink'), a); });
 }
 
 /* ---------- استخراج النص المظلَّل ---------- */
@@ -152,4 +160,39 @@ export async function renderCollect(host, b) {
 function collectSheet(b) {
   const d = document.createElement('div'); d.className = 'sh'; d.style.zIndex = 300; d.innerHTML = `<div class="shi"><b>⭐ تظليلاتي — ${esc(b.title)}</b><div id="cl"></div><button class="btn" data-x="1">إغلاق</button></div>`; document.body.appendChild(d);
   d.onclick = e => { if (e.target === d || e.target.dataset.x) d.remove(); }; renderCollect(d.querySelector('#cl'), b);
+}
+
+
+/* ---------- نافذة الملخص (جنب الكتاب) ---------- */
+async function renderSum(i) {
+  const P = RD.panes[i], pe = $('#rd').querySelector(`.pane[data-i="${i}"]`); if (!pe) return; const b = bookById(P.id); if (!b) return;
+  await loadTrees(b);
+  pe.innerHTML = `<div class="ph"><span class="sm">🌳 الملخص</span><select class="bsel" data-ssel="1">${S.books.filter(x => x.chunks && x.chunks.length).map(x => `<option value="${x.id}"${x.id === P.id ? ' selected' : ''}>${esc(x.title.slice(0, 40))}</option>`).join('')}</select><button class="rb${P.sync === false ? '' : ' on'}" data-sy="1" title="يتحرك مع صفحة الكتاب">🔗</button><button class="rb" data-sf="1" title="روح لمكان الصفحة الحالية">🎯</button></div><div class="pb2 sumb"></div>`;
+  pe.onpointerdown = () => { RD.act = i; };
+  fillSum(i);
+  pe.querySelector('.ph').onclick = e => { const t = e.target.closest('button'); if (!t) return; if (t.dataset.sy) { P.sync = P.sync === false; saveSt(); t.classList.toggle('on', P.sync !== false); if (P.sync) { const bp = RD.panes[ab()]; syncSums(P.id, bp.page); } } else if (t.dataset.sf) { const bp = RD.panes[ab()]; syncSums(P.id, bp.page, 1); } };
+  pe.querySelector('[data-ssel]').onchange = e => { P.id = e.target.value; saveSt(); renderSum(i); };
+  pe.querySelector('.sumb').onclick = e => {
+    const x = s => e.target.closest(s), body = pe.querySelector('.sumb'); let t;
+    const keep = f => { const y = body.scrollTop; f(); fillSum(i); body.scrollTop = y; };
+    if ((t = x('[data-tg]'))) keep(() => toggleOpen(b, t.dataset.tg));
+    else if ((t = x('[data-cg]'))) keep(() => toggleCg(b, +t.dataset.cg));
+    else if ((t = x('[data-pg]'))) { const bi = RD.panes.findIndex(q => q.kind !== 'sum' && q.id === b.id); const k = bi >= 0 ? bi : ab(); RD.panes[k].id = b.id; RD.panes[k].page = +t.dataset.pg || 1; saveSt(); renderPane(k); }
+    else if ((t = x('[data-sel]'))) nodeSheet(b, t.dataset.sel, () => keep(() => { }));
+  };
+}
+function fillSum(i) {
+  const P = RD.panes[i], b = bookById(P.id), body = $('#rd').querySelector(`.pane[data-i="${i}"] .sumb`); if (!body || !b) return;
+  const h = sumHtml(b, ''); body.innerHTML = h || '<div class="empty">الملخص لسه ما ظهرش — هيظهر هنا أول ما يخلص أول جزء.</div>';
+}
+export function syncSums(bookId, page, force) {
+  if (!RD) return; const b = bookById(bookId); if (!b) return;
+  RD.panes.forEach((P, i) => {
+    if (P.kind !== 'sum' || P.id !== bookId || (P.sync === false && !force)) return;
+    const loc = locate(b, page); const pe = $('#rd').querySelector(`.pane[data-i="${i}"]`), body = pe && pe.querySelector('.sumb'); if (!body) return;
+    body.querySelectorAll('.nd.cur').forEach(z => z.classList.remove('cur'));
+    if (!loc) { return; }
+    revealNode(b, loc); save(b); fillSum(i);
+    const el = body.querySelector(`.nd[data-id="${loc.id}"]`); if (el) { el.classList.add('cur'); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  });
 }
