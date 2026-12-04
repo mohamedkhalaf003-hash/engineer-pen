@@ -20,7 +20,7 @@ jobs:
       - shell: bash
         run: |
           mkdir app
-          cp ../kutubi-app/web/* app/
+          cp -r ../kutubi-app/web/* app/
           echo '{"v":${{ github.run_number }}}' > app/version.json
       - run: npm install
       - run: npx electron-builder --win nsis portable --publish never

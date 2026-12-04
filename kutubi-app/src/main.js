@@ -52,6 +52,25 @@ async function readPdf(buf, prog) {
   return pages;
 }
 const wc = s => (String(s).match(/\S+/g) || []).length;
+const needOf = pages => pages.filter(t => wc(t) < 15).length;
+let _tess = null;
+const loadTess = () => _tess || (_tess = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'ocr/tesseract.min.js'; s.onload = () => ok(window.Tesseract); s.onerror = () => { _tess = null; no(new Error('ملفات OCR ناقصة')); }; document.head.appendChild(s); }));
+async function pageCanvas(doc, n, scale) { const p = await doc.getPage(n), v = p.getViewport({ scale }), c = document.createElement('canvas'); c.width = v.width; c.height = v.height; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); await p.render({ canvasContext: g, viewport: v }).promise; return c; }
+async function claudeOcr(canvases, signal) {
+  if (!CFG.key) throw new Error('حط مفتاح Claude في الإعدادات');
+  const content = [{ type: 'text', text: 'انسخ نص كل صورة من صور الكتاب هذه حرفيًا كما هو بالعربية (مع التشكيل والآيات والأحاديث كما هي)، بدون تلخيص ولا تعليق ولا ترجمة، وحافظ على الفقرات. اكتب قبل نص كل صورة سطرًا مستقلًا بالشكل ===1=== ثم ===2=== بحسب ترتيب الصور. لو الصورة فاضية اكتب علامتها فقط.' }];
+  canvases.forEach(c => content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.78).split(',')[1] } }));
+  for (let a = 0; a < 3; a++) {
+    let r; try { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-api-key': CFG.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model: CFG.model, max_tokens: 8000, messages: [{ role: 'user', content }] }) }); }
+    catch (e) { if (e.name === 'AbortError') throw e; if (a === 2) throw new Error('مفيش اتصال بالإنترنت'); await new Promise(z => setTimeout(z, 4000)); continue; }
+    if (r.status === 429 || r.status >= 500) { if (a === 2) throw new Error('الخدمة مشغولة'); await new Promise(z => setTimeout(z, 8000 * (a + 1))); continue; }
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error((j.error && j.error.message) || ('خطأ ' + r.status));
+    const txt = (j.content || []).map(x => x.text || '').join(''), out = canvases.map(() => ''), parts = txt.split(/^\s*===(\d+)===\s*$/m);
+    for (let i = 1; i < parts.length; i += 2) { const k = +parts[i] - 1; if (k >= 0 && k < out.length) out[k] = (parts[i + 1] || '').trim(); }
+    if (canvases.length === 1 && !out[0]) out[0] = txt.replace(/^\s*===\d+===\s*$/gm, '').trim();
+    return out;
+  }
+}
 
 /* ---------- الشجرة ---------- */
 const nodeWords = n => wc(n.t) + wc(n.d) + (n.ev || []).reduce((a, e) => a + wc(e), 0) + (n.c || []).reduce((a, k) => a + nodeWords(k), 0);
@@ -171,6 +190,8 @@ function vBook() {
 ${(b.chunks.some(c => c.err)) ? '<div class="sm" style="color:#fca5a5">' + esc(b.chunks.find(c => c.err).err) + '</div>' : ''}</div>`;
   } else if (!b.np) run = '';
   else run = `<div class="card"><div class="sm">${b.np} صفحة • ${b.words} كلمة${b.scan ? ' ⚠ يبدو الكتاب صور (مفيش نص)' : ''}</div><div class="row"><button class="btn p" data-a="plan">▶️ جهّز التلخيص</button></div></div>`;
+  const need = b.need || 0;
+  if (need && b.hasPdf) run = `<div class="card"><div class="sm">⚠ ${need} صفحة من ${b.np} من غير نص (صور ممسوحة)${running && running.ocr ? '' : ' — محتاجة OCR عشان تتلخّص'}</div>` + (running && running.ocr ? `<div class="pb"><i id="rb" style="width:${running.pct || 0}%"></i></div><div id="ro" class="sm">⏳ ${esc(running.msg || '')}</div><div class="row"><button class="btn r" data-a="stop">⏹ إيقاف (اللي اتعمل بيتحفظ)</button></div>` : `<div class="row"><button class="btn p" data-a="ocrl">🔍 OCR محلي (أوفلاين)</button><button class="btn" data-a="ocrc">✨ OCR بـClaude (أدق)</button></div>`) + '</div>' + (running && running.ocr ? '' : run);
   const tabs = `<div class="tabs"><button data-tab="sum" class="${tab === 'sum' ? 'on' : ''}">🌳 الملخص</button>${b.hasPdf ? `<button data-tab="orig" class="${tab === 'orig' ? 'on' : ''}">📄 الأصل</button>` : ''}<button data-tab="notes" class="${tab === 'notes' ? 'on' : ''}">✍️ تعليقاتي</button></div>`;
   return head + run + tabs + '<div id="bd">' + (tab === 'sum' ? vSum() : tab === 'orig' ? vOrig() : vNotes()) + '</div>';
 }
@@ -244,6 +265,8 @@ async function act(a) {
   else if (a === 'pp') { pdfPage--; drawPage(); } else if (a === 'pnx') { pdfPage++; drawPage(); }
   else if (a === 'plan') { const pages = await getTxt(cur.id); cur.chunks = planChunks(pages || []); cur.status = 'working'; await save(); render(); }
   else if (a === 'go') await runSummary();
+  else if (a === 'ocrl') await runOcr('local');
+  else if (a === 'ocrc') await runOcr('claude');
   else if (a === 'stop') { if (abortRun) abortRun.abort(); }
   else if (a === 'menu') bookMenu();
 }
@@ -277,11 +300,12 @@ async function addPdf(file) {
   try {
     toast('بقرأ الكتاب…'); const buf = new Uint8Array(await file.arrayBuffer()), copy = buf.slice();
     const pages = await readPdf(buf, (n, t) => { const e = $('#app .bt'); toast(`قراءة ${n}/${t}`); });
-    b.np = pages.length; b.words = pages.reduce((a, p) => a + wc(p), 0); b.scan = b.words < b.np * 20;
+    b.np = pages.length; b.words = pages.reduce((a, p) => a + wc(p), 0); b.scan = b.words < b.np * 20; b.need = needOf(pages);
     await putPdf(b.id, new Blob([copy], { type: 'application/pdf' })); await putTxt(b.id, pages);
-    if (!b.scan) b.chunks = planChunks(pages), b.status = 'working';
+    if (!b.need) b.chunks = planChunks(pages), b.status = 'working';
     await save(b); books = await dbAll(); cur = bookById(b.id); view = 'book'; tab = 'sum'; render();
-    if (b.scan) toast('الكتاب يبدو صور مش نص — التلخيص محتاج نص'); else if (CFG.key) { if (confirm(`${b.np} صفحة، ${b.chunks.length} جزء. أبدأ التلخيص دلوقتي؟`)) runSummary(); } else toast('حط مفتاح Claude من الإعدادات وبعدين ابدأ التلخيص');
+    if (b.need) { const e = await ask(`فيه ${b.need} صفحة صور من غير نص. أعمل OCR دلوقتي؟`, [['local', '🔍 محلي (أوفلاين)'], ['claude', '✨ Claude (أدق)']]); if (e) { await runOcr(e); return; } if (!b.scan) { b.chunks = planChunks(pages); b.status = 'working'; await save(b); render(); } }
+    else if (CFG.key) { if (confirm(`${b.np} صفحة، ${b.chunks.length} جزء. أبدأ التلخيص دلوقتي؟`)) runSummary(); } else toast('حط مفتاح Claude من الإعدادات وبعدين ابدأ التلخيص');
   } catch (e) { toast('تعذّر قراءة الملف'); }
 }
 async function readSummary(file) {
@@ -302,6 +326,35 @@ async function restore(file) {
 }
 function ask(msg, opts) {
   return new Promise(ok => { const d = document.createElement('div'); d.className = 'sh'; d.innerHTML = `<div class="shi"><b>${esc(msg)}</b><div class="row">${opts.map(o => `<button class="btn p" data-v="${o[0]}">${o[1]}</button>`).join('')}</div><button class="btn" data-x="1">إلغاء</button></div>`; document.body.appendChild(d); d.onclick = e => { if (e.target.dataset.v || e.target.dataset.x || e.target === d) { d.remove(); ok(e.target.dataset.v || null); } }; });
+}
+
+/* ---------- OCR ---------- */
+async function runOcr(engine) {
+  if (running) return; const b = cur; if (engine === 'claude' && !CFG.key) { toast('حط مفتاح Claude في الإعدادات'); view = 'set'; render(); return; }
+  const pages = await getTxt(b.id), blob = await getPdf(b.id); if (!pages || !blob) { toast('ملف الكتاب مش موجود'); return; }
+  const todo = []; pages.forEach((t, i) => { if (wc(t) < 15) todo.push(i); });
+  running = { ocr: true, msg: 'تجهيز…', pct: 0 }; abortRun = new AbortController(); render();
+  let w = null, done = 0, fail = 0; const sig = abortRun.signal, upd = () => { running.pct = Math.round(done / todo.length * 100); running.msg = `${done} من ${todo.length} صفحة`; const r = $('#ro'); if (r) r.textContent = '⏳ ' + running.msg; const bar = $('#rb'); if (bar) bar.style.width = running.pct + '%'; };
+  try {
+    pdfInit(); const doc = await pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), useSystemFonts: true }).promise;
+    if (engine === 'local') { const T = await loadTess(), base = new URL('ocr/', location.href).href; w = await T.createWorker('ara+eng', 1, { workerPath: base + 'worker.min.js', corePath: base, langPath: base, gzip: true, logger: () => { } }); }
+    const step = engine === 'claude' ? 3 : 1;
+    for (let i = 0; i < todo.length; i += step) {
+      if (sig.aborted) break; const grp = todo.slice(i, i + step);
+      try {
+        if (engine === 'local') { const c = await pageCanvas(doc, grp[0] + 1, 2.4); const r = await w.recognize(c); pages[grp[0]] = (r.data.text || '').replace(/[ \t]+/g, ' ').trim(); c.width = c.height = 0; }
+        else { const cs = []; for (const k of grp) cs.push(await pageCanvas(doc, k + 1, 1.7)); const out = await claudeOcr(cs, sig); grp.forEach((k, j) => pages[k] = out[j] || ''); cs.forEach(c => c.width = c.height = 0); }
+      } catch (e) { if (e.name === 'AbortError') break; if (engine === 'claude' && fail++ > 2) throw e; if (engine === 'local') fail++; }
+      done += grp.length; upd(); if ((i / step) % 5 === 4) await putTxt(b.id, pages);
+    }
+    await putTxt(b.id, pages);
+  } catch (e) { toast('وقف OCR: ' + (e.message || e)); await putTxt(b.id, pages); }
+  if (w) { try { await w.terminate(); } catch (e) { } }
+  b.words = pages.reduce((a, p) => a + wc(p), 0); b.need = needOf(pages); b.scan = b.words < b.np * 20;
+  if (!(b.chunks || []).some(c => c.tree) && !b.need) { b.chunks = planChunks(pages); b.status = 'working'; }
+  await save(b); running = null; abortRun = null; render();
+  toast(b.need ? `فاضل ${b.need} صفحة من غير نص` : 'خلص OCR ✅');
+  if (!b.need && b.chunks.length && CFG.key && confirm(`اتقرا ${b.np} صفحة، ${b.chunks.length} جزء. أبدأ التلخيص؟`)) runSummary();
 }
 
 /* ---------- تشغيل التلخيص ---------- */

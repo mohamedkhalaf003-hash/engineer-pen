@@ -1,13 +1,25 @@
 const { app, BrowserWindow, shell } = require('electron');
-const path = require('path');
+const path = require('path'), http = require('http'), fs = require('fs');
 app.setAppUserModelId('com.mohamed.kutubi.desktop');
 if (!app.requestSingleInstanceLock()) app.quit();
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.jpg': 'image/jpeg', '.png': 'image/png' };
+// خادم محلي على بورت ثابت: عشان الـOCR (workers + wasm) وعشان بيانات الكتب تفضل في نفس المصدر
+function serve() {
+  const root = path.join(__dirname, 'app');
+  const srv = http.createServer((req, res) => {
+    let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
+    const f = path.normalize(path.join(root, p)); if (!f.startsWith(root)) { res.writeHead(403); return res.end(); }
+    fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); res.end(d); });
+  });
+  return new Promise(ok => { srv.once('error', () => srv.listen(0, '127.0.0.1', () => ok(srv.address().port))); srv.listen(47631, '127.0.0.1', () => ok(47631)); });
+}
 let win;
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  const port = await serve();
   win = new BrowserWindow({ width: 1100, height: 800, minWidth: 380, minHeight: 600, backgroundColor: '#101826', autoHideMenuBar: true, title: 'كتبي', icon: path.join(__dirname, 'icon.png') });
   win.setMenuBarVisibility(false); win.maximize();
-  win.loadFile(path.join(__dirname, 'app', 'index.html'));
+  win.loadURL('http://127.0.0.1:' + port + '/index.html');
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
 });
 app.on('window-all-closed', () => app.quit());
