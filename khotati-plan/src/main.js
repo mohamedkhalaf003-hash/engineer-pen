@@ -543,7 +543,7 @@ async function loadQ() {
 }
 const mqFonts = {};
 let mqBs = 0;
-function mqBase() { if (mqBs) return; mqBs = 1; const st = document.createElement('style'); st.textContent = "@font-face{font-family:QCF4_QBSML;src:url(mushaf/QCF4_QBSML.woff2) format('woff2');font-display:block}"; document.head.appendChild(st); mqFont(1); }
+function mqBase() { if (mqBs) return; mqBs = 1; const st = document.createElement('style'); st.textContent = "@font-face{font-family:QCF4_QBSML;src:url(mushaf/QCF4_QBSML.woff2) format('woff2');font-display:block}@font-face{font-family:QCF4_Hafs_01;src:url(mushaf/QCF4_Hafs_01_W.woff2) format('woff2');font-display:block}@font-face{font-family:AmiriQ;src:url(mushaf/AmiriQuran.woff2) format('woff2');font-display:block}"; document.head.appendChild(st); }
 function mqFont(n) {
   const nm = 'QCF4_Hafs_' + String(n).padStart(2, '0');
   if (!mqFonts[nm]) { mqFonts[nm] = 1; const st = document.createElement('style'); st.textContent = `@font-face{font-family:${nm};src:url(mushaf/${nm}_W.woff2) format('woff2');font-display:block}`; document.head.appendChild(st); }
@@ -551,13 +551,13 @@ function mqFont(n) {
 }
 function mqSurahOf(pg) { const L = window.MUSHAF.p[pg - 1][1]; let sa = null; for (const l of L) if (l[0] === 'h') sa = l[2]; if (sa) return sa; let best = 1; window.MUSHAF.s.forEach((x, i) => { if (x[1] <= pg) best = i + 1; }); return best; }
 function mqPageHtml(pg) {
-  mqBase(); const D = window.MUSHAF.p[pg - 1], f = mqFont(D[0]);
+  mqBase(); const D = window.MUSHAF.p[pg - 1], f = 'AmiriQ';
   return `<div class="mqp" data-pg="${pg}">` + D[1].map(l => l[0] === 'h' ? `<div class="mql mqh" style="font-family:QCF4_QBSML">${l[1]}</div>` : l[0] === 'b' ? `<div class="mql mqb" style="font-family:QCF4_Hafs_01">${l[1]}</div>` : `<div class="mql mqw${l[2] ? ' sh' : ''}" style="font-family:${f}">${l[1].map(c => `<span>${c}</span>`).join('')}</div>`).join('') + '</div>';
 }
 async function mqFit() {
   const el = document.querySelector('.mqp'); if (!el) return;
   const pg = +el.dataset.pg, D = window.MUSHAF.p[pg - 1];
-  try { await Promise.all([document.fonts.load('40px ' + mqFont(D[0])), document.fonts.load('40px QCF4_Hafs_01'), document.fonts.load('40px QCF4_QBSML')]); } catch (e) { }
+  try { await Promise.all([document.fonts.load('40px AmiriQ'), document.fonts.load('40px QCF4_Hafs_01'), document.fonts.load('40px QCF4_QBSML')]); } catch (e) { }
   if (!document.contains(el)) return;
   const W = el.clientWidth - 8; el.style.fontSize = '40px';
   let mx = 1, hd = 1; el.querySelectorAll('.mqw:not(.sh)').forEach(l => { l.style.cssText += ';width:max-content;gap:.22em'; mx = Math.max(mx, l.getBoundingClientRect().width); l.style.width = ''; });
