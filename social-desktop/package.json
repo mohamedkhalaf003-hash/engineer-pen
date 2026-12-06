@@ -42,7 +42,10 @@
       "allowToChangeInstallationDirectory": false,
       "artifactName": "Manshurati-Setup.exe",
       "runAfterFinish": true,
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "منشوراتي"
     },
     "portable": {
       "artifactName": "Manshurati-Portable.exe"

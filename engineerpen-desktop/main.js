@@ -1,6 +1,6 @@
 const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path'), http = require('http'), fs = require('fs');
-{ const __af = require('./afdesk'); __af.register({ app, ipcMain: require('electron').ipcMain, shell: require('electron').shell, root: "انجينيرمنت" }); }
+{ const __af = require('./afdesk'); __af.register({ app, ipcMain: require('electron').ipcMain, shell: require('electron').shell, root: "انجينيرمنت", short: "Engineer Pen" }); }
 app.setAppUserModelId('com.mohamed.engineerpen.desktop');
 if (!app.requestSingleInstanceLock()) app.quit();
 let win;

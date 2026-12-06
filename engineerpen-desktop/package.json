@@ -36,7 +36,10 @@
       "allowToChangeInstallationDirectory": false,
       "artifactName": "EngineerPen-Setup.exe",
       "runAfterFinish": true,
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Engineer Pen"
     }
   }
 }

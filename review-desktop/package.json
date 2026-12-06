@@ -36,9 +36,10 @@
       "allowToChangeInstallationDirectory": true,
       "artifactName": "Mashari3-Setup.exe",
       "runAfterFinish": true,
-      "createDesktopShortcut": true,
+      "createDesktopShortcut": "always",
       "shortcutName": "مراجعة مشاريع",
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "createStartMenuShortcut": true
     }
   }
 }

@@ -1,7 +1,7 @@
 const { app, BrowserWindow, shell, ipcMain, dialog, net } = require('electron');
 const path = require('path'), http = require('http'), fs = require('fs'), os = require('os'), cp = require('child_process');
 const { Readable } = require('stream'), { pipeline } = require('stream/promises');
-{ const __af = require('./afdesk'); __af.register({ app, ipcMain: require('electron').ipcMain, shell: require('electron').shell, root: "مراجعة مشاريع" }); }
+{ const __af = require('./afdesk'); __af.register({ app, ipcMain: require('electron').ipcMain, shell: require('electron').shell, root: "مراجعة مشاريع", short: "مراجعة مشاريع" }); }
 app.setAppUserModelId('com.mohamed.mashari3.desktop');
 if (!app.requestSingleInstanceLock()) app.quit();
 let win;
