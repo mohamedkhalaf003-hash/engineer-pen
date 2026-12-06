@@ -65,8 +65,8 @@ function save() { if (S.sync) stamp0(); persist(); syncSoon(); try { AF.backup('
 
 for (const k of ['ev', 'acts', 'ad', 'work']) S[k] = S[k] || {};
 if (S.set && !S.set.pre2) { S.set.pre2 = 1; S.set.preT = 2; }
-if (S.set && !S.set.salm30) { S.set.salm = 30; S.set.salm30 = 1; }
-S.set = Object.assign({ salm: 30, city: 'riyadh', pre: 10, preT: 2, daily: '', n: { pray: true, tasks: true, adhkar: true, ev: true, log: true } }, S.set || {});
+if (S.set && !S.set.salm20) { S.set.salm = 20; S.set.salm20 = 1; }
+S.set = Object.assign({ salm: 20, city: 'riyadh', pre: 10, preT: 2, daily: '', n: { pray: true, tasks: true, adhkar: true, ev: true, log: true } }, S.set || {});
 const D = (S.custom && S.custom.books && S.custom.weeks) ? S.custom : DATA0;
 let PLAN = D.plan || DATA0.plan;
 PLAN.forEach((p, i) => { p.revit = i < 6 ? 'Revit' : ''; p.taf = i < 6 ? 'تفريغ دروس' : ''; });
@@ -689,10 +689,11 @@ function csv() {
 /* ---------- notifications ---------- */
 const NI = { perm: '', exact: '' };
 const KhAlarm = registerPlugin('KhAlarm');
+const KhSpeak = registerPlugin('KhSpeak');
 const DESK = () => (typeof window !== 'undefined' && window.khotatiDesk) || null;
 function buildList(back = 0) {
   const now = new Date(), from = new Date(now.getTime() - back), N = S.set.n, pT = +S.set.preT || 0, list = []; let evn = 0;
-  const add = (id, at, title, body, ch, pre) => { if (at > from) list.push({ id, title, body, channelId: ch, pre: !!pre, schedule: { at, allowWhileIdle: true } }); };
+  const add = (id, at, title, body, ch, pre, speak) => { if (at > from) list.push({ id, title, body, channelId: ch, pre: !!pre, speak: speak || '', schedule: { at, allowWhileIdle: true } }); };
   const addT = (id, at, title, body, ch = 'plan') => { add(id, at, title, body, ch); if (pT > 0) add(id + 200, new Date(at.getTime() - pT * 6e4), `⏰ بعد ${pT === 1 ? 'دقيقة' : pT === 2 ? 'دقيقتين' : pT + ' د'}: ${title}`, body, ch, 1); };
   const atT = (d, hh, mm) => { const x = new Date(d); x.setHours(hh, mm, 0, 0); return x; };
   for (let k = 0; k < 7; k++) {
@@ -700,11 +701,11 @@ function buildList(back = 0) {
     if (N.pray) {
       ['الفجر', 'الظهر', 'العصر', 'المغرب', 'العشاء'].forEach((n, i) => {
         const t = pp(n); add(base + i, t, `🕌 حان وقت صلاة ${n}`, `${hm(t)} • ${hd}`, 'pray');
-        if (S.set.pre > 0) add(base + 10 + i, new Date(t.getTime() - S.set.pre * 6e4), `بعد ${S.set.pre} دقائق: صلاة ${n}`, hm(t), 'pray', 1);
+        if (S.set.pre > 0) add(base + 10 + i, new Date(t.getTime() - S.set.pre * 6e4), `بعد ${S.set.pre} دقائق: صلاة ${n}`, hm(t), 'pray', 1, `اقتربت صلاة ${n}`);
       });
       add(base + 5, pp('الشروق'), '🌅 الشروق', 'انتهى وقت الفجر — الضحى بعد 15 دقيقة', 'plan');
     }
-    if (+S.set.salm > 0 && k < 4) { const SL = ['اللهم صلِّ وسلِّم على نبينا محمد ﷺ', 'اللهم صلِّ على محمد وعلى آل محمد', 'اللهم صلِّ وسلِّم وبارك على سيدنا محمد', 'من صلى عليَّ صلاة صلى الله عليه بها عشرًا ﷺ']; let j = 0; for (let m = 6 * 60 + 30; m <= 22 * 60; m += +S.set.salm) { add(base + 900 + j, atT(d, Math.floor(m / 60), m % 60), '﷽ صلِّ على النبي ﷺ', SL[j % SL.length], 'sal', 1); j++; if (j > 40) break; } }
+    if (+S.set.salm > 0 && k < 4) { const SL = ['اللهم صلِّ وسلِّم على نبينا محمد ﷺ', 'اللهم صلِّ على محمد وعلى آل محمد', 'اللهم صلِّ وسلِّم وبارك على سيدنا محمد', 'من صلى عليَّ صلاة صلى الله عليه بها عشرًا ﷺ']; let j = 0; for (let m = 6 * 60 + 30; m <= 22 * 60; m += +S.set.salm) { add(base + 900 + j, atT(d, Math.floor(m / 60), m % 60), '﷽ صلِّ على النبي ﷺ', SL[j % SL.length], 'sal', 1, ['اللهم صلِّ وسلِّم على نبينا محمد', 'اللهم صلِّ على محمد وعلى آل محمد', 'اللهم صلِّ وسلِّم وبارك على سيدنا محمد'][j % 3]); j++; if (j > 40) break; } }
     if (N.adhkar) { add(base + 20, new Date(pp('الفجر').getTime() + 30 * 6e4), '📿 أذكار الصباح', 'ابدأ يومك بالأذكار والورد', 'plan'); add(base + 21, new Date(pp('العصر').getTime() + 20 * 6e4), '📿 أذكار المساء', 'أذكار المساء + الصلاة على النبي ﷺ', 'plan'); }
     if (N.tasks) {
       const p = PLAN[di];
@@ -744,8 +745,11 @@ async function sched0(ask) {
     const pend = await LocalNotifications.getPending(); if (pend.notifications.length) await LocalNotifications.cancel({ notifications: pend.notifications.map(x => ({ id: x.id })) });
     const list = buildList();
     const useAlarm = S.set.alarm !== false;
-    const al = useAlarm ? list.filter(x => !x.pre) : [], nn = useAlarm ? list.filter(x => x.pre) : list;
-    if (nn.length) await LocalNotifications.schedule({ notifications: nn.map(({ pre, ...x }) => x) });
+    let spk = []; try { const av = await KhSpeak.arabic(); NI.tts = !!av.ok; if (av.ok) spk = list.filter(x => x.speak); } catch (e) { NI.tts = false; }
+    const rest = spk.length ? list.filter(x => !x.speak) : list;
+    const al = useAlarm ? rest.filter(x => !x.pre) : [], nn = useAlarm ? rest.filter(x => x.pre) : rest;
+    try { await KhSpeak.set({ items: spk.map(x => ({ id: x.id, at: x.schedule.at.getTime(), text: x.speak, title: x.title })) }); } catch (e) { }
+    if (nn.length) await LocalNotifications.schedule({ notifications: nn.map(({ pre, speak, ...x }) => x) });
     try { await KhAlarm.shake({ on: S.set.shake !== false }); } catch (e) { }
     try { await KhAlarm.config({ uri: S.set.snd || '', dur: S.set.adur || 5 }); } catch (e) { }
     try { await KhAlarm.set({ alarms: al.map(x => ({ id: x.id, at: x.schedule.at.getTime(), title: x.title, body: x.body })) }); } catch (e) { S.set.err = 'alarm: ' + (e.message || e); }
@@ -940,7 +944,7 @@ function openSheet() {
 <details class="tmed"><summary><b>⏱ أوقات جدول اليوم</b></summary><div class="sm">عدّل وقت البداية والنهاية لأي مهمة (تتغير الإشعارات تلقائيًا)</div>${ITEMS.map(it => { const r = daySched(new Date()).find(x => x.k === it.k), v = (S.set.times || {})[it.k] || (r ? [fromM(r.from), fromM(r.to)] : ['', '']); return `<div class="tmr"><span>${it.ic} ${it.t}</span><input type="time" data-tm="${it.k}" data-i="0" value="${v[0]}"><input type="time" data-tm="${it.k}" data-i="1" value="${v[1]}"></div>`; }).join('')}<button class="big s" id="tmreset">↩️ رجوع للأوقات الافتراضية</button></details>
 <b>🎵 نغمة التنبيه ومدتها</b>
 <div class="sm">الافتراضي: صوت منبّه الجوال نفسه لمدة 5 ثواني.${Capacitor.isNativePlatform() ? '<br>النغمة الحالية: <b>' + esc(S.set.sndn || 'منبّه الجوال (الافتراضي)') + '</b>' : ''}</div>
-<label class="tg">﷽ تذكير بالصلاة على النبي ﷺ: <select id="salm"><option value="0">بدون</option><option value="30">كل نصف ساعة</option><option value="60">كل ساعة</option><option value="120">كل ساعتين</option></select></label>
+<label class="tg">﷽ تذكير بالصلاة على النبي ﷺ: <select id="salm"><option value="0">بدون</option><option value="20">كل 20 دقيقة</option><option value="30">كل نصف ساعة</option><option value="60">كل ساعة</option><option value="120">كل ساعتين</option></select></label><button class="big s" id="spk">🔊 جرّب نطق «اقتربت صلاة…» والصلاة على النبي</button>
 <label class="tg">⏱ مدة الرنين (ثواني): <input id="adur" type="number" min="1" max="120" step="1" value="${S.set.adur || 5}" style="width:70px"></label>
 ${Capacitor.isNativePlatform() ? '<button class="big s" id="snp">🎵 اختيار نغمة من الجوال</button><button class="big s" id="snf">📁 اختيار ملف صوتي (أغنية / تسجيل)</button><button class="big s" id="snd0">↩️ رجوع لمنبّه الجوال الافتراضي</button>' : ''}
 <button class="big s" id="sntest">▶️ جرّب النغمة والمدة الآن</button>
@@ -991,6 +995,7 @@ ${S.sync ? `<div class="sm">✅ مربوط — أي تغيير يظهر على �
   const sp = async m => { try { const r = await KhAlarm[m](); S.set.snd = r.uri; S.set.sndn = r.name; await aset(); render(); openSheet(); toast('تم اختيار: ' + r.name); } catch (x) { if (String(x && (x.message || x)).indexOf('cancel') < 0) toast('تعذّر فتح الاختيار'); } };
   if ($('#snp')) { $('#snp').onclick = () => sp('pick'); $('#snf').onclick = () => sp('pickFile'); $('#snd0').onclick = async () => { delete S.set.snd; delete S.set.sndn; await aset(); render(); openSheet(); toast('رجعت لمنبّه الجوال'); }; }
   $('#sntest').onclick = async () => { await aset(); testNotif(); };
+  $('#spk').onclick = async () => { try { const a = await KhSpeak.arabic(); if (!a.ok) { toast('مفيش صوت عربي في الجهاز — هفتح لك إعدادات النطق علشان تنزّله'); await KhSpeak.install(); return; } await KhSpeak.test({ text: 'اقتربت صلاة الظهر' }); } catch (e) { toast('الاختبار شغّال على الجوال بس'); } };
   $('#salm').value = String(S.set.salm); $('#salm').onchange = e => { S.set.salm = +e.target.value; save(); sched(); toast(S.set.salm ? 'هيجيلك تذكير بالصلاة على النبي ﷺ' : 'اتقفل التذكير'); };
   $('#tn').onclick = testNotif;
   s.querySelectorAll('[data-n]').forEach(c => c.onchange = () => { S.set.n[c.dataset.n] = c.checked; save(); sched(); });

@@ -6,5 +6,5 @@ import android.content.Intent;
 
 public class BootReceiver extends BroadcastReceiver {
     @Override
-    public void onReceive(Context c, Intent in) { Alarms.scheduleStored(c); }
+    public void onReceive(Context c, Intent in) { Alarms.scheduleStored(c); Speak.scheduleStored(c); }
 }
