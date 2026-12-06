@@ -38,6 +38,7 @@ ipcMain.handle('pickRoot', async () => {
   const d = await pickDir('اختار فولدر المشاريع (يفضّل على D:)', def); if (!d) return null;
   const c = cfg(); c.root = d; saveCfg(c); return d;
 });
+ipcMain.handle('dirs', () => { const r = cfg().root; try { return fs.readdirSync(r, { withFileTypes: true }).filter(x => x.isDirectory() && !x.name.startsWith('.')).map(x => x.name); } catch (e) { return []; } });
 ipcMain.handle('folder', (e, pid, name) => projDir(pid, name));
 ipcMain.handle('pickFolder', async (e, pid, name) => {
   const d = await pickDir('اختار فولدر مشروع «' + name + '»', projDir(pid, name) || undefined); if (!d) return null;

@@ -240,6 +240,12 @@ async function folderSync(quiet) {
   if (!DT || fsBusy) return; fsBusy = true; let imp = 0, bf = 0;
   try {
     if (!(await DT.getRoot())) return;
+    if (DT.dirs) {
+      const cl = x => String(x).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '').trim() || '_', SK = new Set(['مخرجات', 'نسخة احتياطية', 'استيراد']);
+      const have = new Set(D.projects.map(p => cl(p.name))); let np = 0;
+      for (const n of await DT.dirs()) { if (SK.has(n) || have.has(n)) continue; const p = { id: uid(), name: n, group: GROUPS[0][0], t: Date.now() }; D.projects.push(p); D.files[p.id] = Object.fromEntries(SECS.map(k => [k, []])); have.add(n); np++; }
+      if (np) { await save(); if (!quiet) api.toast('📁 مشروع جديد من الفولدر: ' + np); if (!root.hidden && !cur.pid) home(); }
+    }
     for (const p of D.projects) {
       const F = D.files[p.id]; if (!F) continue;
       for (const sec of SECS) for (const f of F[sec]) if (!mirrored.has(f.id)) { const b = await api.kvGet('pjf:' + f.id); if (b) await mirrorOne(p.id, sec, f.name, f.id, b, f.p, f.fp); }
@@ -641,7 +647,7 @@ export async function initProj(a) {
   api = a; css(); await load(); a.S.nstyle = D.cfg.style;
   root = document.createElement('div'); root.id = 'pj'; root.hidden = true; document.body.appendChild(root);
   RS = initRepoSync({ D, secs: SECS, save, kvGet: k => api.kvGet(k), kvSet: (k, v) => api.kvSet(k, v), toast: m => api.toast(m), rerender: () => { if (!root.hidden) cur.pid ? project(cur.pid) : home(); }, after: () => folderSync(true) });
-  if (DT) { addEventListener('focus', () => folderSync(true)); setInterval(() => folderSync(true), 30000); setTimeout(async () => { if (!(await DT.getRoot())) { const r = await modal(`<h3 style="margin:0 0 8px">📁 فولدر المشاريع على الكمبيوتر</h3><div class="sm">اختار فولدر (مثلاً على D: مش C:). هيتعمل جواه فولدر لكل مشروع، وأي ملف تضيفه أو تعدّله في البرنامج بيتكتب فيه تلقائي، وأي ملف تحطه في الفولدر بيظهر في البرنامج.</div><button class="g" data-x="pick">اختيار الفولدر</button><button data-x="">بعدين</button>`); if (r === 'pick') await pickRootFlow(); } else folderSync(true); }, 1200); }
+  if (DT) { addEventListener('focus', () => folderSync(true)); setInterval(() => folderSync(true), 6000); document.addEventListener('visibilitychange', () => { if (!document.hidden) folderSync(true); }); setTimeout(async () => { if (!(await DT.getRoot())) { const r = await modal(`<h3 style="margin:0 0 8px">📁 فولدر المشاريع على الكمبيوتر</h3><div class="sm">اختار فولدر (مثلاً على D: مش C:). هيتعمل جواه فولدر لكل مشروع، وأي ملف تضيفه أو تعدّله في البرنامج بيتكتب فيه تلقائي، وأي ملف تحطه في الفولدر بيظهر في البرنامج.</div><button class="g" data-x="pick">اختيار الفولدر</button><button data-x="">بعدين</button>`); if (r === 'pick') await pickRootFlow(); } else folderSync(true); }, 1200); }
   if (hasLink()) setTimeout(() => RS.run(false), 2500);
   return { open: () => { root.hidden = false; cur.pid ? project(cur.pid) : home(); }, addOutput, pickStamp };
 }

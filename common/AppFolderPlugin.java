@@ -94,7 +94,8 @@ public class AppFolderPlugin extends Plugin {
         File b = base(call.getString("root")); ArrayList<JSObject> out = new ArrayList<>();
         if (b.exists()) walk(b, b, 0, out);
         JSArray a = new JSArray(); for (JSObject o : out) a.put(o);
-        JSObject r = new JSObject(); r.put("files", a); call.resolve(r);
+        JSArray dl = new JSArray(); File[] ds = b.listFiles(); if (ds != null) for (File d : ds) if (d.isDirectory() && !d.getName().startsWith(".")) dl.put(d.getName());
+        JSObject r = new JSObject(); r.put("files", a); r.put("dirs", dl); call.resolve(r);
     }
 
     @PluginMethod

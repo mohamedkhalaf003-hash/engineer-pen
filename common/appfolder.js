@@ -21,6 +21,7 @@ export function appFolder(root, label) {
     } catch (e) { return false; }
   };
   AF.scan = async () => { if (!(await AF.ready())) return []; try { return P ? (await P.scan({ root })).files : await D.scan(root); } catch (e) { return []; } };
+  AF.dirs = async () => { if (!(await AF.ready())) return []; try { return P ? (await P.scan({ root })).dirs || [] : await D.dirs(root); } catch (e) { return []; } };
   AF.read = async rel => {
     try {
       if (D) return await D.read(root, rel);
@@ -80,6 +81,7 @@ export function desktopShim(AF) {
     folder: async (pid, name) => (await AF.ready()) ? rootPath + '/' + pdir(name) : null, pickFolder: async (pid, name) => (await AF.ready()) ? rootPath + '/' + pdir(name) : null,
     write: async (pid, name, sec, fname, buf, sub) => { const p = [pdir(name)]; if (sec) p.push(sec); if (sub) String(sub).split(/[\\/]+/).filter(Boolean).forEach(x => p.push(clean(x))); p.push(clean(fname)); return (await AF.write(p.join('/'), buf)) ? p.join('/') : null; },
     scan: async (pid, name) => { const pre = pdir(name) + '/', L = await AF.scan(); return L.filter(f => f.rel.startsWith(pre)).map(f => { const rel = f.rel.slice(pre.length); return { sec: rel.includes('/') ? rel.split('/')[0] : '', rel, name: f.name, size: f.size, mtime: f.mtime }; }); },
+    dirs: async () => AF.dirs(),
     read: async (pid, name, rel) => AF.read(pdir(name) + '/' + rel), open: async () => AF.open()
   };
 }
