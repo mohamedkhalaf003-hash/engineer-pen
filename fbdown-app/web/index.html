@@ -24,7 +24,7 @@ button{font:inherit;border:0;border-radius:14px;padding:13px 14px;font-weight:80
 <div class="row"><button class="go" id="go">⬇ نزّل الفيديو</button></div>
 <div id="st"></div><div id="res"></div><div class="bar" id="pb" hidden><i id="pi"></i></div>
 </div>
-<div class="card"><b>🌐 المتصفح الداخلي</b><div class="note">لو الفيديو خاص أو من جروب أو التحميل المباشر ما نفعش: سجّل دخولك في فيسبوك هنا مرة واحدة، شغّل الفيديو، ويظهر زر «تحميل».</div>
+<div class="card"><b>🌐 الخطوة الأولى (مرة واحدة): سجّل دخولك</b><div class="note">افتح فيسبوك من هنا وسجّل دخولك. بعدها أي رابط تعطيه للتطبيق يفتحه ويلتقط الفيديو والصوت ويحفظهم في المعرض.</div>
 <div class="row"><button class="w" id="br">🌐 فتح فيسبوك / تسجيل دخول</button></div></div>
 <div class="card"><b>🕘 آخر التنزيلات</b><div id="hist" class="note" style="margin-top:6px"></div><div class="note">الملفات في: Movies ‏› FBVideos</div></div>
 <div class="note">حمّل فقط فيديوهاتك أو اللي معاك إذن بتحميلها، واحترم حقوق أصحابها.</div>
@@ -44,11 +44,11 @@ async function resolve(){
   st('⏳ بدوّر على الفيديو…');
   try{
     const r=await P.resolve({url:u});cur={u,title:r.title||'video'};
-    if(!r.items||!r.items.length){st('ما لقيتش رابط مباشر'+(r.login?' (الفيديو يحتاج تسجيل دخول)':'')+'. افتح المتصفح الداخلي وشغّل الفيديو.',1);$('#res').innerHTML='<button class="w q" id="alt" style="background:#e8f0fe;color:#1d4ed8">🌐 افتح الفيديو في المتصفح الداخلي</button>';$('#alt').onclick=()=>P.browser({url:u});return}
+    if(!r.items||!r.items.length){st('فتحت الفيديو في المتصفح الداخلي — سجّل دخولك لو طلب، وانتظر زر «تحميل» ثواني.');P.browser({url:u});return}
     st('✔ '+(r.title?r.title.replace(/</g,'&lt;'):'لقيت الفيديو')+' — اختر الجودة:');
     $('#res').innerHTML=r.items.map((x,i)=>`<button class="q ${x.q==='SD'?'sd':''}" data-i="${i}">⬇ تحميل ${x.q==='HD'?'جودة عالية (HD)':'جودة عادية (SD)'}</button>`).join('');
     $('#res').querySelectorAll('button').forEach(b=>b.onclick=()=>dl(r.items[b.dataset.i]));
-  }catch(e){st('تعذر جلب الفيديو: '+(e.message||e)+'. جرّب المتصفح الداخلي.',1)}
+  }catch(e){st('فتحت المتصفح الداخلي…');P.browser({url:u})}
 }
 async function dl(it){
   try{
