@@ -24,6 +24,7 @@ app.whenReady().then(() => {
   const menu = () => Menu.buildFromTemplate([
     { label: 'فتح خطتي', click: show },
     { label: 'التشغيل مع ويندوز', type: 'checkbox', checked: auto(), click: i => app.setLoginItemSettings({ openAtLogin: i.checked, args: ['--hidden'] }) },
+    { label: '⏹ إيقاف الأذان / الصوت', click: stopSnd },
     { type: 'separator' },
     { label: 'خروج (توقف التنبيهات)', click: () => { quitting = true; app.quit(); } }
   ]);
@@ -57,21 +58,38 @@ function alarm(title, body) {
   } catch (e) { }
 }
 ipcMain.on('a:act', (e, a) => { const c = alarmCur; closeAlarm(); if (a === 'snooze' && c) setTimeout(() => alarm(c.title, c.body), 5 * 60000); });
-function notify(title, body, pre) {
-  if (!pre && alarmOn) alarm(title, body);
-  try { const n = new Notification({ title, body, icon: path.join(__dirname, 'icon.png'), silent: !pre && alarmOn }); n.on('click', show); n.show(); } catch (e) { }
+let sndWin = null;
+function stopSnd() { try { if (sndWin && !sndWin.isDestroyed()) sndWin.destroy(); } catch (e) { } sndWin = null; }
+function playSnd(name) {
+  stopSnd();
+  try {
+    const f0 = path.join(__dirname, 'app', name + '.mp3'); if (!fs.existsSync(f0)) return false;
+    sndWin = new BrowserWindow({ show: false, width: 200, height: 100, webPreferences: { autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false } });
+    const h = path.join(app.getPath('userData'), 'snd.html');
+    fs.writeFileSync(h, '<!doctype html><audio id="a" autoplay src="' + require('url').pathToFileURL(f0).href + '"></audio><script>var a=document.getElementById("a");a.volume=1;a.onended=function(){document.title="done"};a.play().catch(function(){});</script>');
+    sndWin.loadFile(h); sndWin.on('closed', () => { sndWin = null; });
+    sndWin.webContents.on('page-title-updated', (ev, t) => { if (t === 'done') stopSnd(); });
+    setTimeout(stopSnd, 270000);
+    return true;
+  } catch (e) { return false; }
+}
+function notify(title, body, pre, snd) {
+  const played = !pre && snd ? playSnd(snd) : false;
+  if (!pre && alarmOn && !played) alarm(title, body);
+  try { const n = new Notification({ title, body, icon: path.join(__dirname, 'icon.png'), silent: !pre && (alarmOn || played) }); n.on('click', show); n.show(); } catch (e) { }
   try { if (win && !win.isDestroyed()) win.webContents.send('k:fired', title + ' — ' + body); } catch (e) { }
 }
 function tick() {
   const now = Date.now(); let ch = false;
   for (const n of list) {
     const k = n.id + '-' + n.at;
-    if (n.at <= now && n.at > now - 600000 && !fired[k]) { fired[k] = now; ch = true; notify(n.title, n.body, n.pre); }
+    if (n.at <= now && n.at > now - 600000 && !fired[k]) { fired[k] = now; ch = true; notify(n.title, n.body, n.pre, n.snd); }
   }
   if (ch) saveFired();
 }
 ipcMain.on('k:list', (e, l) => { list = Array.isArray(l) ? l.filter(x => x && Number.isFinite(x.at)) : []; });
 ipcMain.on('k:alarm', (e, v) => { alarmOn = v !== false; });
 ipcMain.on('k:dur', (e, v) => { alarmDur = Math.max(1, Math.min(120, +v || 5)); });
+ipcMain.handle('k:snd', (e, n) => playSnd(String(n).replace(/[^a-z_]/g, '')));
 ipcMain.handle('k:test', (e, t, b) => { const ok = Notification.isSupported(); if (ok) notify(t, b, false); return ok; });
 app.whenReady().then(() => { loadFired(); setInterval(tick, 10000); });

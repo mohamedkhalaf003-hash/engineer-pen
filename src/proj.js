@@ -246,7 +246,7 @@ async function folderSync(quiet) {
       const list = await DT.scan(p.id, p.name);
       for (const it of list) {
         let sec = classify(it.sec, it.name); if (!sec) continue;
-        const dir = dirOf(ALIAS[(it.sec || '').trim()] ? it.rel.split(/[\\/]+/).slice(1).join('/') : it.rel), fdir = dirOf(it.rel), exs = SECS.flatMap(k => F[k].map(x => [k, x])).find(([k, x]) => x.name === it.name && (x.fp != null ? x.fp === fdir : x.size === it.size && (x.p || '') === dir)), ex = exs && exs[1], exSec = exs && exs[0];
+        const dir = dirOf(ALIAS[(it.sec || '').trim()] ? it.rel.split(/[\\/]+/).slice(1).join('/') : it.rel), fdir = dirOf(it.rel), ALLF = SECS.flatMap(k => F[k].map(x => [k, x])), exs = ALLF.find(([k, x]) => x.name === it.name && (x.fp != null ? x.fp === fdir : x.size === it.size && (x.p || '') === dir)) || ALLF.find(([k, x]) => x.fp == null && x.name === it.name && x.size === it.size), ex = exs && exs[1], exSec = exs && exs[0];
         if (ex && ex.fp == null) { ex.fp = fdir; bf++; }
         if (ex && (ex.size === it.size || it.mtime <= ex.t + 3000)) continue;
         if (ex) sec = exSec;
@@ -641,7 +641,7 @@ export async function initProj(a) {
   api = a; css(); await load(); a.S.nstyle = D.cfg.style;
   root = document.createElement('div'); root.id = 'pj'; root.hidden = true; document.body.appendChild(root);
   RS = initRepoSync({ D, secs: SECS, save, kvGet: k => api.kvGet(k), kvSet: (k, v) => api.kvSet(k, v), toast: m => api.toast(m), rerender: () => { if (!root.hidden) cur.pid ? project(cur.pid) : home(); }, after: () => folderSync(true) });
-  if (DT) { addEventListener('focus', () => folderSync(true)); setInterval(() => folderSync(true), 6000); document.addEventListener('visibilitychange', () => { if (!document.hidden) folderSync(true); }); setTimeout(async () => { if (!(await DT.getRoot())) { const r = await modal(`<h3 style="margin:0 0 8px">📁 فولدر المشاريع على الكمبيوتر</h3><div class="sm">اختار فولدر (مثلاً على D: مش C:). هيتعمل جواه فولدر لكل مشروع، وأي ملف تضيفه أو تعدّله في البرنامج بيتكتب فيه تلقائي، وأي ملف تحطه في الفولدر بيظهر في البرنامج.</div><button class="g" data-x="pick">اختيار الفولدر</button><button data-x="">بعدين</button>`); if (r === 'pick') await pickRootFlow(); } else folderSync(true); }, 1200); }
+  if (DT) { addEventListener('focus', () => folderSync(true)); setInterval(() => folderSync(true), 6000); document.addEventListener('visibilitychange', () => { if (!document.hidden) folderSync(true); }); setTimeout(async () => { if (!(await DT.getRoot())) { const r = await modal(`<h3 style="margin:0 0 8px">📁 فولدر مشاريعك الأصلية</h3><div class="sm">${window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() ? 'اختار الفولدر اللي جواه فولدرات المشاريع اللي رفعتها (أو فولدر مشروع واحد). البرنامج هيتابع فولدرات المشاريع المرفوعة بس، وأي ملف جديد جواها يظهر لوحده في ثواني، وبنفس ترتيب اللابتوب. باقي الملفات على الجوال ما بيلمسهاش.' : 'اختار فولدر (مثلاً على D: مش C:). هيتعمل جواه فولدر لكل مشروع، وأي ملف تضيفه أو تعدّله في البرنامج بيتكتب فيه تلقائي، وأي ملف تحطه في الفولدر بيظهر في البرنامج.'}</div><button class="g" data-x="pick">اختيار الفولدر</button><button data-x="">بعدين</button>`); if (r === 'pick') await pickRootFlow(); } else folderSync(true); }, 1200); }
   if (hasLink()) setTimeout(() => RS.run(false), 2500);
   return { open: () => { root.hidden = false; cur.pid ? project(cur.pid) : home(); }, addOutput, pickStamp };
 }

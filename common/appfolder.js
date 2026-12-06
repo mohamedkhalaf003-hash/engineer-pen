@@ -88,27 +88,29 @@ export function desktopShim(AF) {
 
 /* واجهة «desktop» لمراجعة المشاريع على الجوال فوق الفولدر الرئيسي اللي اخترته (SAF دائم) */
 export function desktopShimSAF(FP) {
-  const pdir = n => clean(n); let cache = null, ct = 0, linkedName = null;
-  const L = async () => { if (cache && Date.now() - ct < 2500) return cache; cache = await FP.lscan(); ct = Date.now(); return cache; };
+  const pdir = n => clean(n); let linkedName = null; const PC = {};
   const name = async () => { if (linkedName) return linkedName; try { const r = await FP.linked(); if (r.linked) linkedName = r.name; } catch (e) { } return linkedName; };
   const guard = async f => { if (!(await name())) return null; try { return await f(); } catch (e) { return null; } };
+  /* بنفحص فولدر المشروع ده بس (مش الفولدر المربوط كله) */
+  const P = async n => { const k = pdir(n), c = PC[k]; if (c && Date.now() - c.t < 2500) return c.r; const r = await FP.lscan({ dir: k }); PC[k] = { t: Date.now(), r }; return r; };
   return {
     getRoot: async () => (await name()) || '',
-    pickRoot: async () => { try { const r = await FP.link(); linkedName = r.name; cache = null; return r.name; } catch (e) { return null; } },
+    pickRoot: async () => { try { const r = await FP.link(); linkedName = r.name; for (const k in PC) delete PC[k]; return r.name; } catch (e) { return null; } },
     folder: async (pid, n) => { const r = await name(); return r ? r + '/' + pdir(n) : null; },
     pickFolder: async (pid, n) => { const r = await name(); return r ? r + '/' + pdir(n) : null; },
-    dirs: async () => (await guard(async () => (await L()).dirs)) || [],
+    dirs: async () => (await guard(async () => (await FP.lscan({})).dirs)) || [],
     write: async (pid, n, sec, fname, buf, sub) => guard(async () => {
-      const p = [pdir(n)]; if (sec) p.push(sec); if (sub) String(sub).split(/[\\/]+/).filter(Boolean).forEach(x => p.push(clean(x))); p.push(clean(fname));
+      const r = await P(n), p = r.found ? (r.actual ? [r.actual] : []) : [pdir(n)]; if (sec) p.push(sec); if (sub) String(sub).split(/[\\/]+/).filter(Boolean).forEach(x => p.push(clean(x))); p.push(clean(fname));
       const u8 = new Uint8Array(buf), CH = 786432, rel = p.join('/');
       if (!u8.length) await FP.lwrite({ rel, data: '', append: false });
       for (let i = 0; i < u8.length; i += CH) await FP.lwrite({ rel, data: b64(u8.subarray(i, i + CH)), append: i > 0 });
-      cache = null; return rel;
+      delete PC[pdir(n)]; return rel;
     }),
-    scan: async (pid, n) => (await guard(async () => { const pre = pdir(n) + '/'; return (await L()).files.filter(f => f.rel.startsWith(pre)).map(f => { const rel = f.rel.slice(pre.length); return { sec: rel.includes('/') ? rel.split('/')[0] : '', rel, name: f.name, size: f.size, mtime: f.mtime }; }); })) || [],
+    scan: async (pid, n) => (await guard(async () => { const r = await P(n); if (!r.found) return []; return (r.files || []).map(f => ({ sec: f.rel.includes('/') ? f.rel.split('/')[0] : '', rel: f.rel, name: f.name, size: f.size, mtime: f.mtime })); })) || [],
     read: async (pid, n, rel) => guard(async () => {
-      const parts = []; let off = 0, size = 1; const CH = 1500000, full = pdir(n) + '/' + rel;
-      while (off < size) { const r = await FP.lread({ rel: full, offset: off, length: CH }); const u = unb64(r.b64 || ''); if (!u.length) break; parts.push(u); off += u.length; if (r.n < CH) break; }
+      const r = await P(n); if (!r.found) return null;
+      const parts = []; let off = 0, size = 1; const CH = 1500000, full = (r.actual ? r.actual + '/' : '') + rel;
+      while (off < size) { const q = await FP.lread({ rel: full, offset: off, length: CH }); const u = unb64(q.b64 || ''); if (!u.length) break; parts.push(u); off += u.length; if (q.n < CH) break; }
       const out = new Uint8Array(parts.reduce((a, q) => a + q.length, 0)); let o = 0; parts.forEach(q => { out.set(q, o); o += q.length; }); return out.buffer;
     }),
     open: async () => { }

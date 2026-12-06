@@ -22,7 +22,7 @@ public class SpeakPlugin extends Plugin {
             JSArray in = call.getArray("items"); JSONArray out = new JSONArray();
             for (int k = 0; k < in.length(); k++) {
                 JSONObject o = in.getJSONObject(k), x = new JSONObject();
-                x.put("id", o.getInt("id")); x.put("at", o.getLong("at")); x.put("text", o.optString("text")); x.put("title", o.optString("title")); out.put(x);
+                x.put("id", o.getInt("id")); x.put("at", o.getLong("at")); x.put("text", o.optString("text")); x.put("title", o.optString("title")); x.put("snd", o.optString("snd")); out.put(x);
             }
             int n = Speak.replace(getContext(), out);
             JSObject r = new JSObject(); r.put("scheduled", n); call.resolve(r);
@@ -32,7 +32,7 @@ public class SpeakPlugin extends Plugin {
     @PluginMethod
     public void test(PluginCall call) {
         Intent s = new Intent(getContext(), SpeakService.class);
-        s.putExtra("id", 999); s.putExtra("text", call.getString("text", "اقتربت صلاة الظهر")); s.putExtra("title", "اختبار الصوت");
+        s.putExtra("id", 999); s.putExtra("text", call.getString("text", "اقتربت صلاة الظهر")); s.putExtra("title", "اختبار الصوت"); s.putExtra("snd", call.getString("snd", ""));
         try { androidx.core.content.ContextCompat.startForegroundService(getContext(), s); call.resolve(); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
     }
 

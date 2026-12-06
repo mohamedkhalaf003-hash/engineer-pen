@@ -42,14 +42,15 @@ function secEdit() {
 function write() {
   const s = S.sections.find(x => x.id === cur.id); if (!s) return home();
   const r = cur.res;
-  return `${hdr(esc(s.ic + ' ' + s.n), 'home')}${s.prompt.trim() ? '' : `<div class="card sm">⚠ القسم ده من غير أوامر. <a href="#" data-e="${s.id}" style="color:var(--ac)">اكتب أوامر القسم</a> علشان يكتب زي ما تحب.</div>`}
-  <div class="card"><label>الموضوع وأفكارك (إنت صاحب الأفكار والرأي، والكاتب بيصيغها)</label><textarea id="wt" rows="7" placeholder="اكتب الموضوع، وأهم نقاطك، ورأيك…">${esc(cur.topic || '')}</textarea>
+  return `${hdr(esc(s.ic + ' ' + s.n), 'home')}<div class="card"><b>📜 دستور القسم — طريقة الكتابة (ثابتة، بتتحفظ تلقائي)</b><textarea id="sp" rows="6" placeholder="اكتب هنا أسلوبك وتنسيقك وأوامرك للقسم ده مرة واحدة…">${esc(s.prompt || '')}</textarea><div class="sm" id="spm">${s.prompt.trim() ? '✔ محفوظ' : '⚠ لسه فاضي'}</div></div>
+  <h3 style="margin:14px 4px 6px">📝 المنشورات — حط هنا كل مرة اللي هيشتغل عليه</h3>
+  <div class="card"><label>المادة / الموضوع وأفكارك (إنت صاحب الأفكار والرأي، والكاتب بيصيغها)</label><textarea id="wt" rows="7" placeholder="اكتب الموضوع، وأهم نقاطك، ورأيك…">${esc(cur.topic || '')}</textarea>
   <label>ملاحظات لهذا المنشور بس (اختياري)</label><input id="wn" value="${esc(cur.note || '')}" placeholder="مثال: قصير، أو اختم بسؤال">
   <label class="tg"><input type="checkbox" id="ws" ${cur.web ? 'checked' : ''}> 🔎 تأكد من المعلومات والمصادر من النت قبل الكتابة</label>
   <div class="row"><button class="btn p" id="wg" ${cur.busy ? 'disabled' : ''}>${cur.busy ? '⏳ بيكتب…' : '✍️ اكتب المنشور'}</button></div></div>
   ${r ? `<div class="row"><button class="btn g" id="wc">📋 نسخ المنشور</button><button class="btn" id="wsv">💾 احفظه في السجل</button></div><div class="out" id="wo" contenteditable="true">${esc(r)}</div>
   <div class="card"><label>عدّل عليه (اطلب تعديل محدد)</label><input id="wr" placeholder="مثال: اختصره، أو غيّر الافتتاحية، أو شيل الفقرة التالتة"><div class="row"><button class="btn" id="wrb" ${cur.busy ? 'disabled' : ''}>🔁 نفّذ التعديل</button></div></div>` : ''}
-  <h3 style="margin:18px 4px 6px">📚 منشورات القسم (${postsOf(s.id).length}) — الأحدث فوق</h3>${postsOf(s.id).map(p => postCard(p, numOf(s.id, p))).join('') || '<div class="sm">لسه مفيش منشورات محفوظة في القسم ده.</div>'}`;
+  <h3 style="margin:18px 4px 6px">📚 المنشورات (${postsOf(s.id).length}) — الأحدث فوق</h3>${postsOf(s.id).map(p => postCard(p, numOf(s.id, p))).join('') || '<div class="sm">لسه مفيش منشورات محفوظة في القسم ده.</div>'}`;
 }
 function cons() {
   return `${hdr('📜 الدستور', 'home')}<div class="card"><div class="sm">القواعد اللي بتحكم كتابة كل المنشورات في كل الأقسام. اكتبها بأسلوبك وعدّلها في أي وقت — الكاتب بيلتزم بيها حرفيًا قبل أي حاجة تانية.</div><textarea id="ct" rows="16">${esc(S.cons)}</textarea><div class="row"><button class="btn p" id="cs">💾 حفظ الدستور</button></div></div>`;
@@ -79,6 +80,7 @@ function bind() {
   A('#ex', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); a.download = 'manshurati-backup.json'; a.click(); });
   A('#im', () => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json'; f.onchange = async () => { try { const d = JSON.parse(await f.files[0].text()); if (!d.sections) throw 0; S = Object.assign(S, d, { key: S.key }); mig(); save(); toast('✅ اتستورد'); go('home'); } catch (e) { toast('ملف مش صحيح'); } }; f.click(); });
   if (cur.v === 'write') {
+    const spb = $('#sp'); if (spb) spb.onchange = () => { const sc = S.sections.find(x => x.id === cur.id); if (sc) { sc.prompt = spb.value; save(); const m = $('#spm'); if (m) m.textContent = '✔ محفوظ'; } };
     const keep = () => { cur.topic = $('#wt').value; cur.note = $('#wn').value; cur.web = $('#ws').checked; };
     A('#wg', () => { keep(); if (!cur.topic.trim()) return toast('اكتب الموضوع الأول'); gen(false); });
     A('#wc', () => copy($('#wo').innerText));

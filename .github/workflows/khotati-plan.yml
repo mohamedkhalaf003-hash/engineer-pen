@@ -58,7 +58,7 @@ jobs:
           PY
           mkdir -p android/app/src/main/java/com/mohamed/khotatiplan
           cp android-extra/*.java android/app/src/main/java/com/mohamed/khotatiplan/
-          mkdir -p android/app/src/main/res/raw && cp android-extra/salat.wav android/app/src/main/res/raw/salat.wav
+          mkdir -p android/app/src/main/res/raw && cp android-extra/salat.wav android-extra/salawat.mp3 android-extra/adhan.mp3 android-extra/adhan_fajr.mp3 android/app/src/main/res/raw/
           echo '{"v":${{ github.run_number }}}' > www/version.json
           pip install pillow
           python3 make_icons.py

@@ -11,24 +11,24 @@ import org.json.JSONObject;
 public class Speak {
     static final String PREFS = "kh_speak", KEY = "list";
 
-    static PendingIntent pi(Context c, int id, String text, String title) {
+    static PendingIntent pi(Context c, int id, String text, String title, String snd) {
         Intent i = new Intent(c, SpeakReceiver.class);
         i.setAction("com.mohamed.khotatiplan.SPEAK");
-        i.putExtra("id", id); i.putExtra("text", text); i.putExtra("title", title);
+        i.putExtra("id", id); i.putExtra("text", text); i.putExtra("title", title); i.putExtra("snd", snd);
         return PendingIntent.getBroadcast(c, 500000 + id, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    static void one(Context c, int id, long at, String text, String title) {
+    static void one(Context c, int id, long at, String text, String title, String snd) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
-        try { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi(c, id, text, title)); }
-        catch (Exception e) { try { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi(c, id, text, title)); } catch (Exception e2) { } }
+        try { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi(c, id, text, title, snd)); }
+        catch (Exception e) { try { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi(c, id, text, title, snd)); } catch (Exception e2) { } }
     }
 
     static void cancelAll(Context c) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         try {
             JSONArray a = new JSONArray(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]"));
-            for (int k = 0; k < a.length(); k++) { JSONObject o = a.getJSONObject(k); am.cancel(pi(c, o.getInt("id"), o.optString("text"), o.optString("title"))); }
+            for (int k = 0; k < a.length(); k++) { JSONObject o = a.getJSONObject(k); am.cancel(pi(c, o.getInt("id"), o.optString("text"), o.optString("title"), o.optString("snd"))); }
         } catch (Exception e) { }
     }
 
@@ -42,7 +42,7 @@ public class Speak {
         int n = 0; long now = System.currentTimeMillis();
         try {
             JSONArray a = new JSONArray(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]"));
-            for (int k = 0; k < a.length(); k++) { JSONObject o = a.getJSONObject(k); long at = o.getLong("at"); if (at > now) { one(c, o.getInt("id"), at, o.optString("text"), o.optString("title")); n++; } }
+            for (int k = 0; k < a.length(); k++) { JSONObject o = a.getJSONObject(k); long at = o.getLong("at"); if (at > now) { one(c, o.getInt("id"), at, o.optString("text"), o.optString("title"), o.optString("snd")); n++; } }
         } catch (Exception e) { }
         return n;
     }

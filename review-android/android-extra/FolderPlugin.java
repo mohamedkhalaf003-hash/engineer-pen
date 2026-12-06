@@ -110,7 +110,7 @@ public class FolderPlugin extends Plugin {
         } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
     }
     private void lwalk(Uri tree, String docId, String rel, JSArray out, int depth) {
-        if (depth > 6 || out.length() > 3000) return;
+        if (depth > 4 || out.length() > 3000) return;
         Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId);
         try (Cursor c = getContext().getContentResolver().query(kids, new String[]{
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE,
@@ -125,16 +125,25 @@ public class FolderPlugin extends Plugin {
             }
         }
     }
+    private String norm(String s) { return s == null ? "" : s.toLowerCase().replaceAll("[\\s_\\-.]+", ""); }
+    /* يفحص فولدر المشروع المطلوب بس (dir) جوّه الفولدر المربوط — مش الشجرة كلها. dirs = أسماء الفولدرات الأولى فقط */
     @PluginMethod
     public void lscan(PluginCall call) {
         Uri t = linkedTree(); if (t == null) { call.reject("nolink"); return; }
         try {
-            String rid = DocumentsContract.getTreeDocumentId(t); JSArray files = new JSArray(), dirs = new JSArray();
-            lwalk(t, rid, "", files, 0);
-            try (Cursor c = getContext().getContentResolver().query(DocumentsContract.buildChildDocumentsUriUsingTree(t, rid), new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE}, null, null, null)) {
-                if (c != null) while (c.moveToNext()) if (DocumentsContract.Document.MIME_TYPE_DIR.equals(c.getString(1)) && !c.getString(0).startsWith(".")) dirs.put(c.getString(0));
+            String rid = DocumentsContract.getTreeDocumentId(t), want = call.getString("dir"); JSArray files = new JSArray(), dirs = new JSArray();
+            java.util.ArrayList<String[]> kids = new java.util.ArrayList<>();
+            try (Cursor c = getContext().getContentResolver().query(DocumentsContract.buildChildDocumentsUriUsingTree(t, rid), new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_DOCUMENT_ID}, null, null, null)) {
+                if (c != null) while (c.moveToNext()) if (DocumentsContract.Document.MIME_TYPE_DIR.equals(c.getString(1)) && !c.getString(0).startsWith(".")) { dirs.put(c.getString(0)); kids.add(new String[]{c.getString(0), c.getString(2)}); }
             }
-            JSObject o = new JSObject(); o.put("files", files); o.put("dirs", dirs); call.resolve(o);
+            String start = null, actual = null;
+            if (want != null && !want.isEmpty()) {
+                for (String[] k : kids) if (k[0].equals(want)) { start = k[1]; actual = k[0]; break; }
+                if (start == null) for (String[] k : kids) if (norm(k[0]).equals(norm(want))) { start = k[1]; actual = k[0]; break; }
+                if (start == null && norm(nameOfDoc(t, rid)).equals(norm(want))) { start = rid; actual = ""; }
+                if (start != null) lwalk(t, start, "", files, 0);
+            }
+            JSObject o = new JSObject(); o.put("files", files); o.put("dirs", dirs); o.put("found", start != null); o.put("actual", actual == null ? "" : actual); call.resolve(o);
         } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
     }
     private Uri docOf(Uri t, String rel) { return DocumentsContract.buildDocumentUriUsingTree(t, DocumentsContract.getTreeDocumentId(t) + "/" + rel); }
