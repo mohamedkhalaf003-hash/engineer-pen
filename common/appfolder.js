@@ -85,3 +85,32 @@ export function desktopShim(AF) {
     read: async (pid, name, rel) => AF.read(pdir(name) + '/' + rel), open: async () => AF.open()
   };
 }
+
+/* واجهة «desktop» لمراجعة المشاريع على الجوال فوق الفولدر الرئيسي اللي اخترته (SAF دائم) */
+export function desktopShimSAF(FP) {
+  const pdir = n => clean(n); let cache = null, ct = 0, linkedName = null;
+  const L = async () => { if (cache && Date.now() - ct < 2500) return cache; cache = await FP.lscan(); ct = Date.now(); return cache; };
+  const name = async () => { if (linkedName) return linkedName; try { const r = await FP.linked(); if (r.linked) linkedName = r.name; } catch (e) { } return linkedName; };
+  const guard = async f => { if (!(await name())) return null; try { return await f(); } catch (e) { return null; } };
+  return {
+    getRoot: async () => (await name()) || '',
+    pickRoot: async () => { try { const r = await FP.link(); linkedName = r.name; cache = null; return r.name; } catch (e) { return null; } },
+    folder: async (pid, n) => { const r = await name(); return r ? r + '/' + pdir(n) : null; },
+    pickFolder: async (pid, n) => { const r = await name(); return r ? r + '/' + pdir(n) : null; },
+    dirs: async () => (await guard(async () => (await L()).dirs)) || [],
+    write: async (pid, n, sec, fname, buf, sub) => guard(async () => {
+      const p = [pdir(n)]; if (sec) p.push(sec); if (sub) String(sub).split(/[\\/]+/).filter(Boolean).forEach(x => p.push(clean(x))); p.push(clean(fname));
+      const u8 = new Uint8Array(buf), CH = 786432, rel = p.join('/');
+      if (!u8.length) await FP.lwrite({ rel, data: '', append: false });
+      for (let i = 0; i < u8.length; i += CH) await FP.lwrite({ rel, data: b64(u8.subarray(i, i + CH)), append: i > 0 });
+      cache = null; return rel;
+    }),
+    scan: async (pid, n) => (await guard(async () => { const pre = pdir(n) + '/'; return (await L()).files.filter(f => f.rel.startsWith(pre)).map(f => { const rel = f.rel.slice(pre.length); return { sec: rel.includes('/') ? rel.split('/')[0] : '', rel, name: f.name, size: f.size, mtime: f.mtime }; }); })) || [],
+    read: async (pid, n, rel) => guard(async () => {
+      const parts = []; let off = 0, size = 1; const CH = 1500000, full = pdir(n) + '/' + rel;
+      while (off < size) { const r = await FP.lread({ rel: full, offset: off, length: CH }); const u = unb64(r.b64 || ''); if (!u.length) break; parts.push(u); off += u.length; if (r.n < CH) break; }
+      const out = new Uint8Array(parts.reduce((a, q) => a + q.length, 0)); let o = 0; parts.forEach(q => { out.set(q, o); o += q.length; }); return out.buffer;
+    }),
+    open: async () => { }
+  };
+}
