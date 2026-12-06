@@ -240,12 +240,6 @@ async function folderSync(quiet) {
   if (!DT || fsBusy) return; fsBusy = true; let imp = 0, bf = 0;
   try {
     if (!(await DT.getRoot())) return;
-    if (DT.dirs) {
-      const cl = x => String(x).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '').trim() || '_', SK = new Set(['مخرجات', 'نسخة احتياطية', 'استيراد']);
-      const have = new Set(D.projects.map(p => cl(p.name))); let np = 0;
-      for (const n of await DT.dirs()) { if (SK.has(n) || have.has(n)) continue; const p = { id: uid(), name: n, group: GROUPS[0][0], t: Date.now() }; D.projects.push(p); D.files[p.id] = Object.fromEntries(SECS.map(k => [k, []])); have.add(n); np++; }
-      if (np) { await save(); if (!quiet) api.toast('📁 مشروع جديد من الفولدر: ' + np); if (!root.hidden && !cur.pid) home(); }
-    }
     for (const p of D.projects) {
       const F = D.files[p.id]; if (!F) continue;
       for (const sec of SECS) for (const f of F[sec]) if (!mirrored.has(f.id)) { const b = await api.kvGet('pjf:' + f.id); if (b) await mirrorOne(p.id, sec, f.name, f.id, b, f.p, f.fp); }
