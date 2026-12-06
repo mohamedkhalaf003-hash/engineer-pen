@@ -527,6 +527,7 @@ function vHome() {
   const now = d.getHours() * 60 + d.getMinutes(), rows = daySched(d).filter(r => r.to > now).slice(0, 4);
   return `
 <div class="cov"><img src="hero.jpg" alt=""><div class="cvt"><b>${DAYS[di]}</b><span>${d.getDate()} ${MONTHS_AR[d.getMonth()]} ${d.getFullYear()} م</span><span class="hj">${hij(d)}</span><div class="nx" id="nx">${nextTxt()}</div></div></div>
+<div class="lcb" id="lcb">${locHtml()}</div>
 <div class="wkb">${wk.join('')}</div>
 ${dhikrCard()}
 <div class="tiles"><button data-tab="quran"><i>📖</i>المصحف الملوّن</button><button data-adk="sabah"><i>🌅</i>أذكار الصباح</button><button data-adk="masa"><i>🌙</i>أذكار المساء</button><button data-adk="nawm"><i>😴</i>أذكار النوم</button><button data-adk="salat"><i>🕌</i>بعد الصلاة</button><button data-tab="today"><i>✅</i>جدول اليوم</button></div>
@@ -622,6 +623,27 @@ document.addEventListener('touchstart', e => { const p = e.target.closest && e.t
 document.addEventListener('touchend', e => { const w = window.__sw; window.__sw = null; if (!w || qs == null) return; const dx = e.changedTouches[0].clientX - w[0], dy = e.changedTouches[0].clientY - w[1]; if (Math.abs(dx) > 70 && Math.abs(dx) > 1.6 * Math.abs(dy)) { const n = Math.max(1, Math.min(604, qs + (dx > 0 ? 1 : -1))); if (n !== qs) { qs = n; S.set.qpg = n; save(); $('#view').scrollTop = 0; render(); } } }, { passive: true });
 document.addEventListener('change', e => { if (e.target.id === 'qj' && qs != null) { const n = +e.target.value; if (n >= 1 && n <= 604) { qs = n; S.set.qpg = n; save(); render(); } } });
 window.addEventListener('resize', () => { if (tab === 'quran' && qs != null) mqFit(); });
+/* الموقع الحالي: الحي + المدينة + الوقت (بيتحدّث لوحده) */
+const distKm = (a, b, c, d) => { const r = x => x * Math.PI / 180, h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
+const clk = () => { const d = new Date(); return d.toLocaleTimeString('ar-u-nu-latn', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true }); };
+function locHtml() { const L = S.loc, nm = L && L.area ? L.area : (L ? 'موقعي' : place()[0]); return `<span class="lp">📍</span><b>${nm}</b>${L && L.city && L.city !== nm ? `<span class="lcy"> • ${L.city}</span>` : ''}<span class="lcc" id="lcc">${clk()}</span>`; }
+let locBusy = false;
+async function locUpdate(force) {
+  if (locBusy || !navigator.geolocation || (S.set.autoLoc === false && !force)) return; locBusy = true;
+  try {
+    const p = await new Promise((ok, no) => navigator.geolocation.getCurrentPosition(ok, no, { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 }));
+    const la = p.coords.latitude, lo = p.coords.longitude, L = S.loc, moved = !L || distKm(L.lat, L.lng, la, lo) > 0.7;
+    if (moved || !L.area || force) {
+      let area = !moved && L ? L.area : '', city = !moved && L ? L.city : '';
+      try { const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&accept-language=ar&lat=${la}&lon=${lo}`); const a = (await r.json()).address || {}; area = a.suburb || a.neighbourhood || a.quarter || a.city_district || a.village || a.hamlet || area; city = a.city || a.town || a.state || a.county || city; } catch (e) { }
+      S.loc = { lat: la, lng: lo, area, city, t: Date.now() };
+    }
+    if (S.set.autoLoc !== false && (S.set.lat == null || S.set.city !== 'gps' || distKm(S.set.lat, S.set.lng, la, lo) > 8)) { S.set.lat = la; S.set.lng = lo; S.set.city = 'gps'; save(); sched(); render(); }
+    else { save(); const b = $('#lcb'); if (b) b.innerHTML = locHtml(); }
+    if (force) toast('📍 ' + ((S.loc && S.loc.area) || 'تم تحديد موقعك'));
+  } catch (e) { if (force) toast('تعذر تحديد الموقع — فعّل الموقع وصلاحيته'); }
+  locBusy = false;
+}
 function render() {
   const v = $('#view'), top = v.scrollTop;
   v.innerHTML = { home: vHome, adhkar: vAdhkar, quran: vQuran, today: vToday, work: vWork, week: vWeek, books: vBooks, content: vContent, cal: vCal, plan: vPlan }[tab]();
@@ -792,7 +814,7 @@ async function testNotif() {
 }
 
 /* ---------- sync between devices (encrypted secret Gist) ---------- */
-const SYNC_SEC = ['track', 'books', 'series', 'weeks', 'batches', 'ev', 'acts', 'ad', 'work'], SYNC_SET = ['salm', 'adhan', 'city', 'lat', 'lng', 'pre', 'preT', 'n', 'daily', 'alarm', 'shake', 'near', 'spshake'];
+const SYNC_SEC = ['track', 'books', 'series', 'weeks', 'batches', 'ev', 'acts', 'ad', 'work'], SYNC_SET = ['salm', 'adhan', 'city', 'lat', 'lng', 'pre', 'preT', 'n', 'daily', 'alarm', 'shake', 'near', 'spshake', 'autoLoc'];
 const hs = x => { let h = 5381; for (let i = 0; i < x.length; i++) h = ((h << 5) + h + x.charCodeAt(i)) | 0; return h + ':' + x.length; };
 function flat() {
   const m = {};
@@ -950,7 +972,7 @@ function openSheet() {
 <details class="tmed"><summary><b>⏱ أوقات جدول اليوم</b></summary><div class="sm">عدّل وقت البداية والنهاية لأي مهمة (تتغير الإشعارات تلقائيًا)</div>${ITEMS.map(it => { const r = daySched(new Date()).find(x => x.k === it.k), v = (S.set.times || {})[it.k] || (r ? [fromM(r.from), fromM(r.to)] : ['', '']); return `<div class="tmr"><span>${it.ic} ${it.t}</span><input type="time" data-tm="${it.k}" data-i="0" value="${v[0]}"><input type="time" data-tm="${it.k}" data-i="1" value="${v[1]}"></div>`; }).join('')}<button class="big s" id="tmreset">↩️ رجوع للأوقات الافتراضية</button></details>
 <b>🎵 نغمة التنبيه ومدتها</b>
 <div class="sm">الافتراضي: صوت منبّه الجوال نفسه لمدة 5 ثواني.${Capacitor.isNativePlatform() ? '<br>النغمة الحالية: <b>' + esc(S.set.sndn || 'منبّه الجوال (الافتراضي)') + '</b>' : ''}</div>
-<label class="tg">﷽ تذكير بالصلاة على النبي ﷺ: <select id="salm"><option value="0">بدون</option><option value="15">كل 15 دقيقة</option><option value="20">كل 20 دقيقة</option><option value="30">كل نصف ساعة</option><option value="60">كل ساعة</option><option value="120">كل ساعتين</option></select></label><button class="big s" id="spk">🔊 جرّب نطق «اقتربت صلاة…»</button><button class="big s" id="spsal">🔊 جرّب الصلاة على النبي ﷺ (صوت رجل)</button><label class="tg">🕌 أذان صوتي عند دخول وقت كل صلاة: <select id="adh"><option value="1">شغّال</option><option value="0">بدون</option></select></label><button class="big s" id="spadh">🔊 جرّب الأذان</button><label class="tg">🕌 تنبيه «اقتربت صلاة…» قبل الأذان بـ: <select id="near"><option value="1.5">دقيقة ونصف</option><option value="2">دقيقتين</option><option value="3">3 دقائق</option><option value="5">5 دقائق</option><option value="0">بدون</option></select></label><label class="tg"><input type="checkbox" id="spshk"> 📳 هزّ التليفون يوقف الأذان وتذكير الصلاة على النبي والأذكار</label><button class="big s" id="spdhk">🔊 جرّب تنبيه الأذكار (صوت رجل)</button>
+<label class="tg">﷽ تذكير بالصلاة على النبي ﷺ: <select id="salm"><option value="0">بدون</option><option value="15">كل 15 دقيقة</option><option value="20">كل 20 دقيقة</option><option value="30">كل نصف ساعة</option><option value="60">كل ساعة</option><option value="120">كل ساعتين</option></select></label><label class="tg"><input type="checkbox" id="aloc"> 📍 تتبّع موقعي تلقائي (الحي والمدينة ومواقيت الصلاة تتغيّر لوحدها)</label><button class="big s" id="spk">🔊 جرّب نطق «اقتربت صلاة…»</button><button class="big s" id="spsal">🔊 جرّب الصلاة على النبي ﷺ (صوت رجل)</button><label class="tg">🕌 أذان صوتي عند دخول وقت كل صلاة: <select id="adh"><option value="1">شغّال</option><option value="0">بدون</option></select></label><button class="big s" id="spadh">🔊 جرّب الأذان</button><label class="tg">🕌 تنبيه «اقتربت صلاة…» قبل الأذان بـ: <select id="near"><option value="1.5">دقيقة ونصف</option><option value="2">دقيقتين</option><option value="3">3 دقائق</option><option value="5">5 دقائق</option><option value="0">بدون</option></select></label><label class="tg"><input type="checkbox" id="spshk"> 📳 هزّ التليفون يوقف الأذان وتذكير الصلاة على النبي والأذكار</label><button class="big s" id="spdhk">🔊 جرّب تنبيه الأذكار (صوت رجل)</button>
 <label class="tg">⏱ مدة الرنين (ثواني): <input id="adur" type="number" min="1" max="120" step="1" value="${S.set.adur || 5}" style="width:70px"></label>
 ${Capacitor.isNativePlatform() ? '<button class="big s" id="snp">🎵 اختيار نغمة من الجوال</button><button class="big s" id="snf">📁 اختيار ملف صوتي (أغنية / تسجيل)</button><button class="big s" id="snd0">↩️ رجوع لمنبّه الجوال الافتراضي</button>' : ''}
 <button class="big s" id="sntest">▶️ جرّب النغمة والمدة الآن</button>
@@ -1012,6 +1034,7 @@ ${S.sync ? `<div class="sm">✅ مربوط — أي تغيير يظهر على �
   $('#tn').onclick = testNotif;
   s.querySelectorAll('[data-n]').forEach(c => c.onchange = () => { S.set.n[c.dataset.n] = c.checked; save(); sched(); });
   $('#nt').onclick = async () => { await sched(true); if (Capacitor.isNativePlatform()) { try { const x = await LocalNotifications.checkExactNotificationSetting(); if (x.exact_alarm !== 'granted') { toast('فعّل «المنبهات والتذكيرات» للتطبيق ليصل التنبيه في وقته بالضبط'); await LocalNotifications.changeExactNotificationSetting(); } } catch (e) { } } openSheet(); };
+  $('#aloc').checked = S.set.autoLoc !== false; $('#aloc').onchange = e => { S.set.autoLoc = e.target.checked; save(); if (e.target.checked) locUpdate(true); };
   $('#gps').onclick = () => { navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => { S.set.lat = p.coords.latitude; S.set.lng = p.coords.longitude; S.set.city = 'gps'; save(); render(); sched(); openSheet(); toast('تم تحديد موقعك'); }, () => toast('تعذر تحديد الموقع — فعّل الموقع وصلاحيته'), { timeout: 15000 }) : toast('الموقع غير متاح'); };
   $('#up').onclick = checkUpdate;
   $('#xl').onclick = () => $('#fx').click();
@@ -1038,7 +1061,9 @@ render(); sched(true).then(render);
 if (DESK()) { try { DESK().onFired(m => { toast(m); if (/^﷽/.test(m)) playSal(); }); } catch (e) { } setInterval(() => sched(), 300000); }
 else if (!Capacitor.isNativePlatform()) { setInterval(webTick, 15000); webTick(); }
 setInterval(() => { const n = $('#nx'); if (n && tab === 'today' && cur === iso(new Date())) n.innerHTML = nextTxt(); }, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); sched(); syncNow(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); sched(); syncNow(); locUpdate(); } });
+setInterval(() => { const c = $('#lcc'); if (c) c.textContent = clk(); }, 1000); setInterval(() => { if (!document.hidden) locUpdate(); }, 180000); setTimeout(() => locUpdate(), 1500);
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#lcb')) locUpdate(true); });
 syncNow(); setInterval(() => syncNow(), 60000);
 
 /* ---- فولدر «خطتي»: إنشاء + استيراد نسخة احتياطية ---- */
