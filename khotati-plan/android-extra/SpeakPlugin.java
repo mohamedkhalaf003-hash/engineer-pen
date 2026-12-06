@@ -24,6 +24,7 @@ public class SpeakPlugin extends Plugin {
                 JSONObject o = in.getJSONObject(k), x = new JSONObject();
                 x.put("id", o.getInt("id")); x.put("at", o.getLong("at")); x.put("text", o.optString("text")); x.put("title", o.optString("title")); x.put("snd", o.optString("snd")); out.put(x);
             }
+            getContext().getSharedPreferences(Speak.PREFS, android.content.Context.MODE_PRIVATE).edit().putBoolean("shake", call.getBoolean("shake", true)).apply();
             int n = Speak.replace(getContext(), out);
             JSObject r = new JSObject(); r.put("scheduled", n); call.resolve(r);
         } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }

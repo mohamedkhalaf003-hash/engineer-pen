@@ -10,7 +10,12 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.media.MediaPlayer;
+import android.speech.tts.Voice;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -27,7 +32,7 @@ import java.util.Locale;
 public class SpeakService extends Service {
     static final String CH = "kh_speak_v1";
     TextToSpeech tts; MediaPlayer mp; PowerManager.WakeLock wl; Handler h = new Handler(Looper.getMainLooper());
-    boolean done = false; int nid; String text = "", title = "", snd = "";
+    SensorManager sm; SensorEventListener shk; long lastSpike = 0; boolean done = false; int nid; String text = "", title = "", snd = "";
 
     @Override public IBinder onBind(Intent i) { return null; }
 
@@ -50,14 +55,15 @@ public class SpeakService extends Service {
         text = in == null || in.getStringExtra("text") == null ? "" : in.getStringExtra("text");
         title = in == null || in.getStringExtra("title") == null ? "" : in.getStringExtra("title");
         snd = in == null || in.getStringExtra("snd") == null ? "" : in.getStringExtra("snd");
-        boolean adhan = snd.startsWith("adhan"); long lim = adhan ? 260000 : 25000;
+        boolean adhan = snd.startsWith("adhan"); long lim = adhan ? 260000 : 45000;
         try {
             if (Build.VERSION.SDK_INT >= 29) ServiceCompat.startForeground(this, nid, note(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
             else startForeground(nid, note());
         } catch (Exception e) { stopSelf(); return START_NOT_STICKY; }
         try { PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE); wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kh:speak"); wl.acquire(lim + 5000); } catch (Exception e) { }
         h.postDelayed(() -> finish(), lim);
-        if (snd.equals("salawat")) { playRaw("salawat", () -> finish()); return START_NOT_STICKY; }
+        startShake();
+        if (!snd.isEmpty() && !adhan) { playRaw(snd, () -> finish()); return START_NOT_STICKY; }
         Runnable afterSpeech = adhan ? () -> playRaw(snd, () -> finish()) : null;
         try {
             tts = new TextToSpeech(getApplicationContext(), st -> {
@@ -65,7 +71,7 @@ public class SpeakService extends Service {
                 int r = tts.setLanguage(new Locale("ar", "SA"));
                 if (r < TextToSpeech.LANG_AVAILABLE) r = tts.setLanguage(new Locale("ar"));
                 if (r < TextToSpeech.LANG_AVAILABLE) { fallback(afterSpeech); return; }
-                try { tts.setSpeechRate(0.85f); tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()); } catch (Exception e) { }
+                try { maleVoice(); tts.setPitch(0.78f); tts.setSpeechRate(0.85f); tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()); } catch (Exception e) { }
                 tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                     public void onStart(String u) { }
                     public void onDone(String u) { h.post(() -> { if (afterSpeech != null) afterSpeech.run(); else finish(); }); }
@@ -76,6 +82,38 @@ public class SpeakService extends Service {
             });
         } catch (Exception e) { fallback(afterSpeech); }
         return START_NOT_STICKY;
+    }
+
+    /* يفضّل صوت عربي رجالي لو متاح في الجهاز */
+    void maleVoice() {
+        try {
+            Voice best = null;
+            for (Voice v : tts.getVoices()) {
+                if (!"ar".equals(v.getLocale().getLanguage())) continue;
+                String n = v.getName().toLowerCase(Locale.ROOT);
+                if (n.contains("female")) continue;
+                boolean male = n.contains("-ard") || n.contains("-are") || n.contains("-arb") || n.contains("male");
+                if (male && (best == null || (!v.isNetworkConnectionRequired() && best.isNetworkConnectionRequired()))) best = v;
+            }
+            if (best != null) tts.setVoice(best);
+        } catch (Exception e) { }
+    }
+
+    /* هزّ التليفون بقوة يوقف التنبيه والأذان */
+    void startShake() {
+        try {
+            if (!getSharedPreferences(Speak.PREFS, Context.MODE_PRIVATE).getBoolean("shake", true)) return;
+            sm = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+            Sensor a = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER); if (a == null) return;
+            shk = new SensorEventListener() {
+                public void onAccuracyChanged(Sensor s, int x) { }
+                public void onSensorChanged(SensorEvent e) {
+                    double g = Math.sqrt(e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2]) - 9.81;
+                    if (Math.abs(g) > 11) { long t = System.currentTimeMillis(); if (t - lastSpike > 120 && t - lastSpike < 1200) h.post(() -> finish()); lastSpike = t; }
+                }
+            };
+            sm.registerListener(shk, a, SensorManager.SENSOR_DELAY_GAME);
+        } catch (Exception e) { }
     }
 
     void fallback(Runnable after) {
@@ -97,6 +135,7 @@ public class SpeakService extends Service {
 
     void finish() {
         if (done) return; done = true;
+        try { if (sm != null && shk != null) sm.unregisterListener(shk); } catch (Exception e) { }
         try { if (tts != null) { tts.stop(); tts.shutdown(); } } catch (Exception e) { }
         try { if (mp != null) { mp.release(); } } catch (Exception e) { }
         try { if (wl != null && wl.isHeld()) wl.release(); } catch (Exception e) { }

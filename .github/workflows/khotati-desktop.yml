@@ -21,7 +21,7 @@ jobs:
         run: |
           mkdir app
           cp -r ../khotati-plan/web/* app/
-          cp ../khotati-plan/android-extra/salawat.mp3 ../khotati-plan/android-extra/adhan.mp3 ../khotati-plan/android-extra/adhan_fajr.mp3 app/
+          cp ../khotati-plan/android-extra/salawat.mp3 ../khotati-plan/android-extra/adhan.mp3 ../khotati-plan/android-extra/adhan_fajr.mp3 ../khotati-plan/android-extra/dhk_m.mp3 ../khotati-plan/android-extra/dhk_e.mp3 app/
           echo '{"v":${{ github.run_number }}}' > app/version.json
       - run: npm install
       - run: npx electron-builder --win nsis portable --publish never
