@@ -29,7 +29,8 @@ jobs:
           python3 - <<'PY'
           p='android/app/src/main/AndroidManifest.xml'
           s=open(p).read()
-          perms='''    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+          perms='''    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
               <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
               <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
@@ -54,6 +55,7 @@ jobs:
           PY
           mkdir -p android/app/src/main/java/com/mohamed/khotatiplan
           cp android-extra/*.java android/app/src/main/java/com/mohamed/khotatiplan/
+          mkdir -p android/app/src/main/res/raw && cp android-extra/salat.wav android/app/src/main/res/raw/salat.wav
           echo '{"v":${{ github.run_number }}}' > www/version.json
           pip install pillow
           python3 make_icons.py

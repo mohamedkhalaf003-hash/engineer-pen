@@ -1,0 +1,49 @@
+{
+  "name": "social-desktop",
+  "productName": "منشوراتي",
+  "version": "1.0.0",
+  "private": true,
+  "main": "main.js",
+  "description": "منشوراتي - كتابة منشورات السوشيال",
+  "author": "Mohamed Khalaf",
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.mohamed.manshurati.desktop",
+    "productName": "Manshurati",
+    "files": [
+      "main.js",
+      "app/**/*"
+    ],
+    "icon": "icon.png",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "artifactName": "Manshurati-Setup.exe",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "portable": {
+      "artifactName": "Manshurati-Portable.exe"
+    }
+  }
+}

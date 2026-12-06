@@ -2,6 +2,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { hifzOpen } from './hifz.js';
 import { Browser } from '@capacitor/browser';
 import DATA0 from './data.json';
 import { CITIES, times as ptimes } from './prayer.js';
@@ -63,7 +64,8 @@ function save() { if (S.sync) stamp0(); persist(); syncSoon(); }
 
 for (const k of ['ev', 'acts', 'ad', 'work']) S[k] = S[k] || {};
 if (S.set && !S.set.pre2) { S.set.pre2 = 1; S.set.preT = 2; }
-S.set = Object.assign({ salm: 60, city: 'riyadh', pre: 10, preT: 2, daily: '', n: { pray: true, tasks: true, adhkar: true, ev: true, log: true } }, S.set || {});
+if (S.set && !S.set.salm30) { S.set.salm = 30; S.set.salm30 = 1; }
+S.set = Object.assign({ salm: 30, city: 'riyadh', pre: 10, preT: 2, daily: '', n: { pray: true, tasks: true, adhkar: true, ev: true, log: true } }, S.set || {});
 const D = (S.custom && S.custom.books && S.custom.weeks) ? S.custom : DATA0;
 let PLAN = D.plan || DATA0.plan;
 PLAN.forEach((p, i) => { p.revit = i < 6 ? 'Revit' : ''; p.taf = i < 6 ? 'تفريغ دروس' : ''; });
@@ -570,6 +572,7 @@ function vQuran() {
   const M = window.MUSHAF, last = S.set.qpg || 0;
   if (qs == null) return `<div class="card hero"><div><b>📖 مصحف المدينة الملوّن بأحكام التجويد</b><div class="sm">٦٠٤ صفحة • ١٥ سطر • رواية حفص عن عاصم • بدون إنترنت</div></div></div>
 ${last ? `<button class="big" data-qp="${last}">▶️ كمّل من آخر صفحة: ${AR9(last)} — سورة ${M.s[mqSurahOf(last) - 1][0]}</button>` : `<button class="big" data-qp="1">▶️ ابدأ القراءة</button>`}
+${(S.set.hifz || []).length ? `<div class="sm" style="margin:8px 2px">🎙 آخر تدقيقات حفظك</div>${S.set.hifz.slice(0, 5).map(h => `<div class="rowh">ص ${AR9(h.pg)} (سطر ${AR9(h.from)}–${AR9(h.to)}) — <b>${AR9(h.err)} خطأ</b> • دقة ${AR9(h.acc)}٪ <small>${new Date(h.t).toLocaleDateString('ar-SA')}</small></div>`).join('')}` : ''}
 <div class="mjump"><input id="qj" type="number" min="1" max="604" inputmode="numeric" placeholder="رقم الصفحة"><button data-qjump="1">اذهب</button></div>
 <div class="sm" style="margin:8px 2px">الأجزاء</div><div class="mjuz">${Array.from({ length: 30 }, (_, i) => `<button data-qp="${i ? 2 + 20 * i : 1}">${AR9(i + 1)}</button>`).join('')}</div>
 <input id="qf" type="text" placeholder="🔎 ابحث عن سورة…" class="qfi">
@@ -578,6 +581,7 @@ ${last ? `<button class="big" data-qp="${last}">▶️ كمّل من آخر صف
   return `<div class="qh"><button data-qs="-1">‹ الفهرس</button><b>سورة ${M.s[mqSurahOf(pg) - 1][0]}</b><small>جزء ${AR9(Math.min(30, pg < 22 ? 1 : Math.floor((pg - 2) / 20) + 1))}</small></div>
 <div class="mnav"><button data-qp="${Math.min(604, pg + 1)}" ${pg >= 604 ? 'disabled' : ''}>‹ التالية</button><span>صفحة <input id="qj" type="number" min="1" max="604" value="${pg}" inputmode="numeric"> / ٦٠٤</span><button data-qp="${Math.max(1, pg - 1)}" ${pg <= 1 ? 'disabled' : ''}>السابقة ›</button></div>
 <div class="mpaper" id="mpaper">${mqPageHtml(pg)}</div>
+<button class="big" data-hifz="${pg}" style="margin:8px 0">🎙 دقّق حفظي لهذه الصفحة</button>
 <div class="mnav"><button data-qp="${Math.min(604, pg + 1)}" ${pg >= 604 ? 'disabled' : ''}>‹ التالية</button><button data-qsave="${pg}">${S.set.qpg === pg ? '🔖 موضع قراءتي' : '🔖 احفظ موضعي هنا'}</button><button data-qp="${Math.max(1, pg - 1)}" ${pg <= 1 ? 'disabled' : ''}>السابقة ›</button></div>
 <div class="sm" style="text-align:center">اسحب الصفحة بإصبعك يمين = التالية، شمال = السابقة</div>`;
 }
@@ -594,6 +598,7 @@ function adkTap(i) {
 document.addEventListener('click', e => {
   const t = e.target.closest('button,[data-ak],#dhk'); if (!t) return;
   if (t.id === 'dhk') { dkn++; const n = $('#dkn'); if (n) n.textContent = dkn; return; }
+  if (t.dataset.hifz) { hifzOpen({ pg: +t.dataset.hifz, MUSHAF: window.MUSHAF, S, save, toast, after: render }); return; }
   if (t.dataset.dknext) { e.stopPropagation(); dkShow(1); dkRestart(); return; }
   if (t.dataset.dkprev) { e.stopPropagation(); dkShow(-1); dkRestart(); return; }
   if (t.dataset.dkcopy) { e.stopPropagation(); dkCopy(t); return; }
@@ -696,7 +701,7 @@ function buildList(back = 0) {
       });
       add(base + 5, pp('الشروق'), '🌅 الشروق', 'انتهى وقت الفجر — الضحى بعد 15 دقيقة', 'plan');
     }
-    if (+S.set.salm > 0 && k < 4) { const SL = ['اللهم صلِّ وسلِّم على نبينا محمد ﷺ', 'اللهم صلِّ على محمد وعلى آل محمد', 'اللهم صلِّ وسلِّم وبارك على سيدنا محمد', 'من صلى عليَّ صلاة صلى الله عليه بها عشرًا ﷺ']; let j = 0; for (let m = 6 * 60 + 30; m <= 22 * 60; m += +S.set.salm) { add(base + 900 + j, atT(d, Math.floor(m / 60), m % 60), '﷽ صلِّ على النبي ﷺ', SL[j % SL.length], 'plan', 1); j++; if (j > 40) break; } }
+    if (+S.set.salm > 0 && k < 4) { const SL = ['اللهم صلِّ وسلِّم على نبينا محمد ﷺ', 'اللهم صلِّ على محمد وعلى آل محمد', 'اللهم صلِّ وسلِّم وبارك على سيدنا محمد', 'من صلى عليَّ صلاة صلى الله عليه بها عشرًا ﷺ']; let j = 0; for (let m = 6 * 60 + 30; m <= 22 * 60; m += +S.set.salm) { add(base + 900 + j, atT(d, Math.floor(m / 60), m % 60), '﷽ صلِّ على النبي ﷺ', SL[j % SL.length], 'sal', 1); j++; if (j > 40) break; } }
     if (N.adhkar) { add(base + 20, new Date(pp('الفجر').getTime() + 30 * 6e4), '📿 أذكار الصباح', 'ابدأ يومك بالأذكار والورد', 'plan'); add(base + 21, new Date(pp('العصر').getTime() + 20 * 6e4), '📿 أذكار المساء', 'أذكار المساء + الصلاة على النبي ﷺ', 'plan'); }
     if (N.tasks) {
       const p = PLAN[di];
@@ -713,9 +718,10 @@ function buildList(back = 0) {
 }
 const isElectron = /Electron/i.test(navigator.userAgent);
 let wl = [], wlT = 0; const fired = new Set();
+function playSal() { try { const a = new Audio('salat.wav'); a.volume = .8; a.play().catch(() => { }); } catch (e) { } try { if ('speechSynthesis' in window) { setTimeout(() => { const u = new SpeechSynthesisUtterance('اللهم صلِّ وسلِّم على نبينا محمد'); u.lang = 'ar-SA'; u.rate = .8; speechSynthesis.cancel(); speechSynthesis.speak(u); }, 2600); } } catch (e) { } }
 function webTick() {
   const now = Date.now(); if (now - wlT > 300000) { wl = buildList(); wlT = now; }
-  for (const n of wl) { const t = n.schedule.at.getTime(), k = n.id + '-' + t; if (t <= now && t > now - 120000 && !fired.has(k)) { fired.add(k); toast(n.title + ' — ' + n.body); try { const x = new Notification(n.title, { body: n.body, silent: false }); x.onclick = () => window.focus(); } catch (e) { } } }
+  for (const n of wl) { const t = n.schedule.at.getTime(), k = n.id + '-' + t; if (t <= now && t > now - 120000 && !fired.has(k)) { fired.add(k); toast(n.title + ' — ' + n.body); if (n.channelId === 'sal') playSal(); try { const x = new Notification(n.title, { body: n.body, silent: false }); x.onclick = () => window.focus(); } catch (e) { } } }
 }
 async function sched0(ask) {
   if (DESK()) {
@@ -731,7 +737,7 @@ async function sched0(ask) {
     let pm = await LocalNotifications.checkPermissions();
     if (pm.display !== 'granted' && ask) pm = await LocalNotifications.requestPermissions();
     NI.perm = pm.display; if (pm.display !== 'granted') return;
-    try { await LocalNotifications.createChannel({ id: 'pray', name: 'مواقيت الصلاة', importance: 5, vibration: true, visibility: 1 }); await LocalNotifications.createChannel({ id: 'plan', name: 'الخطة والمفكرة', importance: 4, vibration: true, visibility: 1 }); } catch (e) { }
+    try { await LocalNotifications.createChannel({ id: 'pray', name: 'مواقيت الصلاة', importance: 5, vibration: true, visibility: 1 }); await LocalNotifications.createChannel({ id: 'sal', name: 'الصلاة على النبي ﷺ', importance: 4, vibration: false, visibility: 1, sound: 'salat.wav' }); await LocalNotifications.createChannel({ id: 'plan', name: 'الخطة والمفكرة', importance: 4, vibration: true, visibility: 1 }); } catch (e) { }
     const pend = await LocalNotifications.getPending(); if (pend.notifications.length) await LocalNotifications.cancel({ notifications: pend.notifications.map(x => ({ id: x.id })) });
     const list = buildList();
     const useAlarm = S.set.alarm !== false;
@@ -1009,7 +1015,7 @@ ${S.sync ? `<div class="sm">✅ مربوط — أي تغيير يظهر على �
   $('#rs').onclick = () => { if (confirm('مسح كل البيانات؟ لا يمكن التراجع.')) { localStorage.removeItem(KEY); location.reload(); } };
 }
 render(); sched(true).then(render);
-if (DESK()) { try { DESK().onFired(m => toast(m)); } catch (e) { } setInterval(() => sched(), 300000); }
+if (DESK()) { try { DESK().onFired(m => { toast(m); if (/^﷽/.test(m)) playSal(); }); } catch (e) { } setInterval(() => sched(), 300000); }
 else if (!Capacitor.isNativePlatform()) { setInterval(webTick, 15000); webTick(); }
 setInterval(() => { const n = $('#nx'); if (n && tab === 'today' && cur === iso(new Date())) n.innerHTML = nextTxt(); }, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); sched(); syncNow(); } });

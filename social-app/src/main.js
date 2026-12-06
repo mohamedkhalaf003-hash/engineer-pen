@@ -1,0 +1,122 @@
+/* منشوراتي — تطبيق كتابة منشورات السوشيال: أقسام + طريقة كتابة + طريقة شغل + دستور، والمسؤول عن كل حاجة هو أنت */
+const $ = s => document.querySelector(s), app = $('#app');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-3);
+const toast = m => { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 3500); };
+if (/Capacitor|Android/i.test(navigator.userAgent) && window.Capacitor) document.documentElement.classList.add('native');
+const CONST0 = `١) أنا المسؤول عن كل فكرة ورأي في المنشور. الكاتب ينفّذ اللي أطلبه بصياغتي أنا، وما يضيفش حجج ولا آراء ولا معلومات من عنده.
+٢) يتسلّم نص المنشور الجاهز للنسخ فقط، من أول سطر، بدون تعريفات ولا ملاحظات جانبية ولا تعليق حواليه.
+٣) الجزء الرأي يعبّر عن رأيي أنا. والجزء المعلوماتي (آية، حديث، رقم، تاريخ، كود) لازم يكون موثّق وصحيح، وأي معلومة مش متأكد منها تتعلّم بـ[للتأكد].
+٤) لغة بسيطة وواضحة، وجمل قصيرة، من غير حشو.`;
+const SEC0 = [['✍️', 'منشور رأي'], ['📚', 'منشور معلومة'], ['🕌', 'منشور ديني'], ['🏗️', 'منشور هندسي'], ['📖', 'قصة وتجربة']];
+let S = { sections: SEC0.map(([ic, n]) => ({ id: uid(), ic, n, method: '', work: '', ex: '' })), cons: CONST0, posts: [], key: '', model: 'claude-sonnet-5-5' };
+try { const d = JSON.parse(localStorage.getItem('ms:data') || 'null'); if (d && d.sections) S = Object.assign(S, d); } catch (e) { }
+const save = () => { try { localStorage.setItem('ms:data', JSON.stringify(S)); } catch (e) { toast('مفيش مساحة تخزين كفاية'); } };
+const copy = async t => { try { await navigator.clipboard.writeText(t); } catch (e) { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); } toast('✅ اتنسخ'); };
+let cur = { v: 'home' };
+function go(v, o = {}) { cur = Object.assign({ v }, o); render(); app.scrollTop = 0; }
+const hdr = (t, back) => `<header>${back ? `<button class="ib" data-go="${back}">→</button>` : ''}<b>${t}</b></header>`;
+function render() {
+  const f = { home, sec: secEdit, write, cons, hist, cfg }[cur.v]; app.innerHTML = f(); bind();
+}
+function home() {
+  return `<header><b>✍️ منشوراتي</b><button class="ib" data-go="cons" title="الدستور">📜</button><button class="ib" data-go="hist" title="السجل">🗂</button><button class="ib" data-go="cfg" title="الإعدادات">⚙</button></header>
+  <div class="sm">اختار القسم وابدأ اكتب. كل قسم ليه طريقة كتابة وطريقة شغل أنت اللي بتحددهم، والدستور بيحكم كل الأقسام.</div>
+  ${S.sections.map(s => `<div class="sec" data-w="${s.id}"><span class="ic">${esc(s.ic)}</span><div style="flex:1"><b>${esc(s.n)}</b><small>${s.method.trim() ? 'طريقة الكتابة مضبوطة' : 'لسه ما حطيتش طريقة كتابة'} • ${S.posts.filter(p => p.sid === s.id).length} منشور</small></div><button class="ib" data-e="${s.id}" title="تعديل القسم">✎</button></div>`).join('')}
+  <div class="row"><button class="btn p" data-add>＋ قسم جديد</button></div>`;
+}
+function secEdit() {
+  const s = S.sections.find(x => x.id === cur.id) || { id: '', ic: '📝', n: '', method: '', work: '', ex: '' };
+  return `${hdr(s.id ? 'تعديل القسم' : 'قسم جديد', 'home')}<div class="card">
+  <label>الأيقونة والاسم</label><div class="row" style="margin:0"><input id="si" value="${esc(s.ic)}" style="width:70px;text-align:center"><input id="sn" value="${esc(s.n)}" placeholder="اسم القسم" style="flex:1"></div>
+  <label>طريقة الكتابة (الشكل والأسلوب والبناء والطول)</label><textarea id="sm" rows="6" placeholder="مثال: عنوان من سطرين، بعدها أقسام مرقّمة بـ🔴، وأسئلة، وخاتمة…">${esc(s.method)}</textarea>
+  <label>طريقة الشغل (الخطوات اللي الكاتب ينفّذها قبل ما يسلّم)</label><textarea id="sw" rows="5" placeholder="مثال: ١) حدّد محل الخلاف ٢) اعرض الأطراف ٣) اسأل أسئلة منطقية ٤) اختم بميزان واحد للجميع…">${esc(s.work)}</textarea>
+  <label>نماذج من كتابتي (اختياري — بيقلّد البناء والنبرة)</label><textarea id="sx" rows="6" placeholder="الصق هنا منشور أو اتنين من كتابتك">${esc(s.ex)}</textarea>
+  <div class="row"><button class="btn p" data-ss="${s.id}">💾 حفظ</button>${s.id ? `<button class="btn r" data-sd="${s.id}">🗑 حذف القسم</button>` : ''}</div></div>`;
+}
+function write() {
+  const s = S.sections.find(x => x.id === cur.id); if (!s) return home();
+  const r = cur.res;
+  return `${hdr(esc(s.ic + ' ' + s.n), 'home')}${s.method.trim() ? '' : `<div class="card sm">⚠ القسم ده من غير طريقة كتابة. <a href="#" data-e="${s.id}" style="color:var(--ac)">حدد طريقة الكتابة</a> علشان يكتب زي ما تحب.</div>`}
+  <div class="card"><label>الموضوع وأفكارك (إنت صاحب الأفكار والرأي، والكاتب بيصيغها)</label><textarea id="wt" rows="7" placeholder="اكتب الموضوع، وأهم نقاطك، ورأيك…">${esc(cur.topic || '')}</textarea>
+  <label>ملاحظات لهذا المنشور بس (اختياري)</label><input id="wn" value="${esc(cur.note || '')}" placeholder="مثال: قصير، أو اختم بسؤال">
+  <label class="tg"><input type="checkbox" id="ws" ${cur.web ? 'checked' : ''}> 🔎 تأكد من المعلومات والمصادر من النت قبل الكتابة</label>
+  <div class="row"><button class="btn p" id="wg" ${cur.busy ? 'disabled' : ''}>${cur.busy ? '⏳ بيكتب…' : '✍️ اكتب المنشور'}</button></div></div>
+  ${r ? `<div class="row"><button class="btn g" id="wc">📋 نسخ المنشور</button><button class="btn" id="wsv">💾 احفظه في السجل</button></div><div class="out" id="wo" contenteditable="true">${esc(r)}</div>
+  <div class="card"><label>عدّل عليه (اطلب تعديل محدد)</label><input id="wr" placeholder="مثال: اختصره، أو غيّر الافتتاحية، أو شيل الفقرة التالتة"><div class="row"><button class="btn" id="wrb" ${cur.busy ? 'disabled' : ''}>🔁 نفّذ التعديل</button></div></div>` : ''}`;
+}
+function cons() {
+  return `${hdr('📜 الدستور', 'home')}<div class="card"><div class="sm">القواعد اللي بتحكم كتابة كل المنشورات في كل الأقسام. اكتبها بأسلوبك وعدّلها في أي وقت — الكاتب بيلتزم بيها حرفيًا قبل أي حاجة تانية.</div><textarea id="ct" rows="16">${esc(S.cons)}</textarea><div class="row"><button class="btn p" id="cs">💾 حفظ الدستور</button></div></div>`;
+}
+function hist() {
+  const L = S.posts;
+  return `${hdr('🗂 سجل المنشورات', 'home')}${L.map(p => { const s = S.sections.find(x => x.id === p.sid); return `<div class="card"><span class="tag">${esc(s ? s.ic + ' ' + s.n : 'قسم محذوف')}</span> <span class="tag">${new Date(p.t).toLocaleDateString('ar-SA')}</span><div class="out" style="margin:8px 0;font-size:15px;max-height:200px;overflow:auto">${esc(p.text)}</div><div class="row"><button class="btn g" data-pc="${p.id}">📋 نسخ</button><button class="btn r" data-pd="${p.id}">🗑</button></div></div>`; }).join('') || '<div class="sm">لسه مفيش منشورات محفوظة.</div>'}`;
+}
+function cfg() {
+  return `${hdr('⚙ الإعدادات', 'home')}<div class="card"><label>مفتاح Claude API (بيتخزّن على جهازك بس)</label><input id="ck" type="password" value="${esc(S.key)}" placeholder="sk-ant-…">
+  <label>النموذج</label><select id="cm">${[['claude-sonnet-5-5', 'Sonnet 5.5 (سريع ومتوازن)'], ['claude-opus-5-5', 'Opus 5.5 (أقوى)'], ['claude-haiku-5-5', 'Haiku 5.5 (أرخص)']].map(([v, n]) => `<option value="${v}" ${S.model === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
+  <div class="row"><button class="btn p" id="cv">💾 حفظ</button></div></div>
+  <div class="card"><div class="sm">نسخة احتياطية من الأقسام والدستور والسجل:</div><div class="row"><button class="btn" id="ex">📤 تصدير</button><button class="btn" id="im">📥 استيراد</button></div></div>`;
+}
+function bind() {
+  app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+  app.querySelectorAll('[data-w]').forEach(b => b.onclick = () => go('write', { id: b.dataset.w }));
+  app.querySelectorAll('[data-e]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); go('sec', { id: b.dataset.e }); });
+  const A = (id, f) => { const e = $(id); if (e) e.onclick = f; };
+  A('[data-add]', () => go('sec', { id: '' }));
+  const ss = $('[data-ss]'); if (ss) ss.onclick = () => { const n = $('#sn').value.trim(); if (!n) return toast('اكتب اسم القسم'); const id = ss.dataset.ss, o = { ic: $('#si').value.trim() || '📝', n, method: $('#sm').value, work: $('#sw').value, ex: $('#sx').value }; if (id) Object.assign(S.sections.find(x => x.id === id), o); else S.sections.push(Object.assign({ id: uid() }, o)); save(); toast('اتحفظ'); go('home'); };
+  const sd = $('[data-sd]'); if (sd) sd.onclick = () => { if (confirm('حذف القسم؟ (منشوراته المحفوظة هتفضل في السجل)')) { S.sections = S.sections.filter(x => x.id !== sd.dataset.sd); save(); go('home'); } };
+  A('#cs', () => { S.cons = $('#ct').value; save(); toast('اتحفظ الدستور'); });
+  A('#cv', () => { S.key = $('#ck').value.trim(); S.model = $('#cm').value; save(); toast('اتحفظ'); });
+  app.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => copy(S.posts.find(p => p.id === b.dataset.pc).text));
+  app.querySelectorAll('[data-pd]').forEach(b => b.onclick = () => { if (confirm('حذف المنشور؟')) { S.posts = S.posts.filter(p => p.id !== b.dataset.pd); save(); render(); } });
+  A('#ex', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); a.download = 'manshurati-backup.json'; a.click(); });
+  A('#im', () => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json'; f.onchange = async () => { try { const d = JSON.parse(await f.files[0].text()); if (!d.sections) throw 0; S = Object.assign(S, d, { key: S.key }); save(); toast('✅ اتستورد'); go('home'); } catch (e) { toast('ملف مش صحيح'); } }; f.click(); });
+  if (cur.v === 'write') {
+    const keep = () => { cur.topic = $('#wt').value; cur.note = $('#wn').value; cur.web = $('#ws').checked; };
+    A('#wg', () => { keep(); if (!cur.topic.trim()) return toast('اكتب الموضوع الأول'); gen(false); });
+    A('#wc', () => copy($('#wo').innerText));
+    A('#wsv', () => { S.posts.unshift({ id: uid(), sid: cur.id, text: $('#wo').innerText, t: Date.now() }); S.posts = S.posts.slice(0, 300); save(); toast('اتحفظ في السجل'); });
+    A('#wrb', () => { keep(); const r = $('#wr').value.trim(); if (!r) return toast('اكتب التعديل المطلوب'); cur.res = $('#wo').innerText; gen(r); });
+  }
+}
+function sysPrompt(s) {
+  return `أنت كاتب منشورات سوشيال ميديا بتكتب باسم المهندس محمد خلف وبصوته. هو المسؤول عن كل فكرة ورأي، وإنت منفّذ بتصيغ اللي هو عاوزه بس.
+
+## الدستور (التزم به حرفيًا، وله الأولوية على أي حاجة تانية)
+${S.cons.trim() || '(لا يوجد)'}
+
+## القسم: ${s.n}
+### طريقة الكتابة
+${s.method.trim() || '(لم تُحدد — اكتب بأسلوب واضح ومباشر)'}
+### طريقة الشغل (نفّذها بالترتيب قبل التسليم)
+${s.work.trim() || '(لم تُحدد)'}
+${s.ex.trim() ? `### نماذج من كتابته (قلّد البناء والنبرة، لا المحتوى)\n${s.ex.trim()}\n` : ''}
+## قواعد ثابتة
+- سلّم نص المنشور الجاهز للنسخ فقط، من أول سطر، بدون مقدمات أو شرح أو تعليق أو عناوين من عندك.
+- ما تضيفش حجج أو آراء أو معلومات من عندك. استخدم أفكاره هو بس. المعلومة الواقعية لازم تكون صحيحة، ولو مش متأكد علّمها بـ[للتأكد].
+- اكتب بنفس لغة الطلب.`;
+}
+async function gen(revise) {
+  if (!S.key) { toast('حط مفتاح API الأول من ⚙'); return go('cfg'); }
+  const s = S.sections.find(x => x.id === cur.id); cur.busy = true; render();
+  const msgs = [{ role: 'user', content: `الموضوع وأفكاري:\n${cur.topic}${cur.note ? '\n\nملاحظات لهذا المنشور: ' + cur.note : ''}` }];
+  if (revise) { msgs.push({ role: 'assistant', content: cur.res }); msgs.push({ role: 'user', content: 'عدّل المنشور حسب التالي وسلّمه كاملًا (النص فقط): ' + revise }); }
+  const body = { model: S.model, max_tokens: 4000, system: sysPrompt(s), messages: msgs };
+  if (cur.web && !revise) body.tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: 5 }];
+  try {
+    let text = '';
+    for (let i = 0; i < 4; i++) {
+      const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': S.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(r.status === 401 ? 'مفتاح API غلط أو منتهي' : r.status === 429 ? 'تجاوزت حد الاستخدام، جرّب بعد شوية' : (j.error && j.error.message) || 'HTTP ' + r.status);
+      text = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim();
+      if (j.stop_reason === 'pause_turn') { body.messages = msgs.concat([{ role: 'assistant', content: j.content }]); continue; }
+      break;
+    }
+    if (!text) throw new Error('الرد فاضي، جرّب تاني');
+    cur.res = text;
+  } catch (e) { toast('❌ ' + (e.message === 'Failed to fetch' ? 'مفيش اتصال بالإنترنت' : e.message)); }
+  cur.busy = false; render();
+}
+render();

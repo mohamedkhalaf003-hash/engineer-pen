@@ -45,6 +45,7 @@ export const makeText = (g, text, x, y, o = {}) => {
 import { PDFDocument } from 'pdf-lib';
 import { dhikrBox, dhikrBind, dhikrCSS } from './dhikr.js';
 import { dxfSummary, dwgInfo } from './dxf.js';
+import { initCompany } from './company.js';
 import { initRepoSync, hasLink, linkInfo, link as rsLink, unlink as rsUnlink } from './rsync.js';
 export const REVIEW = typeof APP_MODE !== 'undefined' && APP_MODE === 'review';
 const DT = typeof window !== 'undefined' ? window.desktop : null;
@@ -275,7 +276,8 @@ function explorer(A) {
   const crumbs = `<div class="cr"><button data-fc="">🏠 الكل</button>${parts.map((g, i) => `<span>›</span><button data-fc="${esc(parts.slice(0, i + 1).join('/'))}">${esc(g)}</button>`).join('')}</div>`;
   const up = cd ? `<button class="fo up" data-fc="${esc(parts.slice(0, -1).join('/'))}">⬆️ فولدر أعلى</button>` : '';
   const ks = Object.keys(subs).sort((a, b) => a.localeCompare(b, 'ar')).map(k => `<button class="fo" data-fo="${esc(pre + k)}">📁 ${esc(k)} <small>(${subs[k]})</small></button>`).join('');
-  return crumbs + up + ks + files.map(rowHtml).join('') + (!ks && !files.length ? '<div class="sm">الفولدر فاضي.</div>' : '');
+  const rn = D.files[cur.pid] ? D.files[cur.pid].rep.length : 0, rf = !cd ? `<button class="fo" data-s="rep">📝 تقارير <small>(${rn})</small></button>` : '';
+  return crumbs + up + rf + ks + files.map(rowHtml).join('') + (!ks && !files.length && !rf ? '<div class="sm">الفولدر فاضي.</div>' : '');
 }
 
 function rowHtml(f) { return `<div class="rw"><span>${isPdf(f) ? '📄' : /\.(dxf|dwg)$/i.test(f.name) ? '📐' : /image/.test(f.type) ? '🖼' : /sheet|excel|csv|xls/i.test(f.type + f.name) ? '📊' : '📝'} ${esc(f.name)}<br><small>${sizeTxt(f.size)} • ${new Date(f.t).toLocaleDateString('ar-SA')}</small></span>
@@ -296,7 +298,7 @@ const SEC = { ref: '📚 المراجع والعقد', in: '📥 المدخلا�
 const SEC_HELP = { fd: 'كل ملفات المشروع بنفس فولدراتها زي الكمبيوتر — ادخل الفولدر وطلّع من فوق.', ref: 'العقد والمواصفات والمخططات المعتمدة والكود — الذكاء بيراجع وبيكتب التقارير على أساسها.', in: 'تقارير ومخططات المقاول اللي عاوز تراجعها.', out: 'الملفات المراجَعة والمعدّلة (بتتحفظ هنا تلقائي).', ipc: 'المستخلصات الشهرية والنهائية (PDF أو Excel).', boq: 'جداول الكميات (BOQ) — PDF أو Excel.', drw: 'المخططات: PDF أو AutoCAD. الأفضل DXF لأن البرنامج يقدر يقراه ويستخرج منه الطبقات والبلوكات والنصوص والأطوال (DWG بيتخزن بس ومش مقروء، صدّره DXF).', mat: 'طلبات اعتماد المواد (Material Submittals) ومواصفاتها وكتالوجاتها — اضغط 🤖 راجع علشان يتراجع على المواصفات والكميات والمخططات.', rep: 'التقارير اللي بيولّدها البرنامج، وأي تقرير تحط فيه بنفسك.' };
 function home() {
   cur.pid = null;
-  root.innerHTML = `<div class="hd"><h2>${REVIEW ? 'مراجعة المشاريع' : '🗂 مراجعة المشاريع'}</h2><button data-h="sync" title="مزامنة">🔄</button>${DT ? '<button data-h="rootf" title="الفولدر الرئيسي">📁</button>' : ''}<button data-h="stamps">🖋 أختام</button><button data-h="cfg">⚙</button>${REVIEW ? '<button class="b" data-h="x">📄 المحرر</button>' : '<button class="r" data-h="x">✕</button>'}</div>${dhikrBox()}${REVIEW ? `<div class="hero"><div><b>${D.projects.length}</b><span>مشروع</span></div><div><b>${D.projects.reduce((a, p) => a + SECS.reduce((x, k) => x + D.files[p.id][k].length, 0), 0)}</b><span>ملف</span></div></div>` : ''}<div class="bd">${!hasLink() ? '<div class="rw" style="background:#fff7e0;border-color:#f0c040;color:#5b4300"><span>⚠ الجهاز مش مربوط — اربطه علشان المشاريع تظهر على الجوال واللابتوب</span><button class="g" data-h="cfg">اربط</button></div>' : ''}${GROUPS.map(([g, n]) => `<h3 class="g-${g}">${n}</h3><div class="gr g-${g}">${D.projects.filter(p => p.group === g).map(p => `<div class="pt"><button data-p="${p.id}">${REVIEW ? `<b class="bg">${esc([...p.name][0] || '•')}</b><span class="nm">${esc(p.name)}<small>${SECS.reduce((a, k) => a + D.files[p.id][k].length, 0)} ملف</small></span>` : esc(p.name)}</button>${DT ? `<i class="pf" data-pf="${p.id}" title="اختيار فولدر المشروع">📁</i>` : ''}</div>`).join('')}<button class="g" data-add="${g}">＋ مشروع</button></div>`).join('')}</div>`;
+  root.innerHTML = `<div class="hd"><h2>${REVIEW ? 'مراجعة المشاريع' : '🗂 مراجعة المشاريع'}</h2><button data-h="sync" title="مزامنة">🔄</button>${DT ? '<button data-h="rootf" title="الفولدر الرئيسي">📁</button>' : ''}<button data-h="co">🏢 الشركات</button><button data-h="stamps">🖋 أختام</button><button data-h="cfg">⚙</button>${REVIEW ? '<button class="b" data-h="x">📄 المحرر</button>' : '<button class="r" data-h="x">✕</button>'}</div>${dhikrBox()}${REVIEW ? `<div class="hero"><div><b>${D.projects.length}</b><span>مشروع</span></div><div><b>${D.projects.reduce((a, p) => a + SECS.reduce((x, k) => x + D.files[p.id][k].length, 0), 0)}</b><span>ملف</span></div></div>` : ''}<div class="bd">${!hasLink() ? '<div class="rw" style="background:#fff7e0;border-color:#f0c040;color:#5b4300"><span>⚠ الجهاز مش مربوط — اربطه علشان المشاريع تظهر على الجوال واللابتوب</span><button class="g" data-h="cfg">اربط</button></div>' : ''}${GROUPS.map(([g, n]) => `<h3 class="g-${g}">${n}</h3><div class="gr g-${g}">${D.projects.filter(p => p.group === g).map(p => `<div class="pt"><button data-p="${p.id}">${REVIEW ? `<b class="bg">${esc([...p.name][0] || '•')}</b><span class="nm">${esc(p.name)}<small>${SECS.reduce((a, k) => a + D.files[p.id][k].length, 0)} ملف</small></span>` : esc(p.name)}</button>${DT ? `<i class="pf" data-pf="${p.id}" title="اختيار فولدر المشروع">📁</i>` : ''}</div>`).join('')}<button class="g" data-add="${g}">＋ مشروع</button></div>`).join('')}</div>`;
   dhikrBind(root);
   root.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { cur.sec = 'fd'; cur.fdir = null; project(b.dataset.p); });
   root.querySelectorAll('[data-pf]').forEach(b => { DT.folder(b.dataset.pf, pname(b.dataset.pf)).then(f => { if (f) b.classList.add('on'); }); b.onclick = async e => { e.stopPropagation(); const pid = b.dataset.pf, r = await DT.pickFolder(pid, pname(pid)); if (r) { SECS.forEach(k => D.files[pid][k].forEach(f => mirrored.delete(f.id))); await folderSync(); api.toast('📁 اتربط: ' + r); home(); } }; });
@@ -307,13 +309,14 @@ function home() {
   if (RS && hasLink()) { const st = RS.status(); if (!st.ok && st.msg) root.querySelector('.hd').insertAdjacentHTML('afterend', `<div class="sm" style="color:#c0392b;padding:6px 14px">⚠ المزامنة: ${esc(st.msg)}</div>`); }
   const rb = root.querySelector('[data-h=rootf]'); if (rb) rb.onclick = async () => { const cur0 = await DT.getRoot(); const r = await modal(`<h3 style="margin:0 0 8px">📁 الفولدر الرئيسي</h3><div class="sm">${cur0 ? esc(cur0) : 'لسه ما اخترتش'}<br>كل مشروع بيتعمله فولدر جواه بنفس اسمه (مراجع / مدخلات / مخرجات). تقدر تربط أي مشروع بفولدر تاني من جوّه المشروع.</div><button class="g" data-x="pick">اختيار / تغيير الفولدر</button><button data-x="">إغلاق</button>`); if (r === 'pick') await pickRootFlow(); home(); };
   root.querySelector('[data-h=stamps]').onclick = stampsScreen;
+  root.querySelector('[data-h=co]').onclick = () => initCompany({ root, api, modal, esc, projects: () => D.projects, openProject: pid => { cur.sec = 'fd'; cur.fdir = null; project(pid); }, back: home }).open();
 }
 function project(pid, sec) {
   cur.pid = pid; if (sec) cur.sec = sec; const p = D.projects.find(x => x.id === pid); SECOF.clear(); const ALLF = SECS.flatMap(k => D.files[pid][k].map(f => (SECOF.set(f.id, k), f))), L = cur.sec === 'fd' ? ALLF : D.files[pid][cur.sec];
   root.innerHTML = `<div class="hd"><button data-h="back">→</button><h2>${esc(p.name)}</h2><button data-h="ren">✎</button><button class="r" data-h="del">🗑</button></div><div class="bd">
   <div class="tb"><button data-s="fd" class="${cur.sec === 'fd' ? 'on' : ''}">📁 الفولدرات (${ALLF.length})</button>${Object.entries(SEC).map(([k, n]) => `<button data-s="${k}" class="${k === cur.sec ? 'on' : ''}">${n} (${D.files[pid][k].length})</button>`).join('')}</div>
   <div class="sm">${SEC_HELP[cur.sec]}</div>
-  <button class="b" data-rp="1" style="width:100%;margin-bottom:8px">📝 اعمل تقرير عن المشروع</button>
+  <div style="display:flex;gap:8px;margin-bottom:8px"><button class="b" data-rp="1" style="flex:1;font-size:16px">📝 تقارير</button><button data-rpm="1" title="نوع تقرير تاني">⚙ نوع تاني</button></div>
   ${DT ? '<div class="rw" id="pjfold"><span>📁 <small id="pjpath">…</small></span><button data-h="fopen">فتح</button><button data-h="fpick" class="g">📁 اختيار فولدر المشروع</button><button data-h="fscan">🔄</button></div>' : ''}
   <div style="display:flex;gap:8px;margin-bottom:10px"><button class="g" data-up="1" style="flex:1">＋ رفع ملفات</button><button class="b" data-fd="1" style="flex:1">📂 رفع فولدر كامل</button></div>
   ${cur.sec === 'fd' ? explorer(ALLF) : L.length ? tree(L) : '<div class="sm">لا يوجد ملفات بعد.</div>'}</div>
@@ -364,7 +367,8 @@ function project(pid, sec) {
   fd.onchange = async () => { const fl = [...fd.files].filter(f => !/^(~\$|\.|thumbs\.db$|desktop\.ini$)/i.test(f.name) && !/\.(tmp|bak|lnk|crdownload)$/i.test(f.name)); if (!fl.length) return api.toast('الفولدر فاضي'); let n = 0; for (const f of fl) { api.toast('جارٍ رفع الفولدر… ' + (++n) + '/' + fl.length); const dd = joinP(BASEF(), dirOf(f.webkitRelativePath)); await addFile(pid, cur.sec === 'fd' ? upSec(dd, f.name) : cur.sec, f, cur.sec === 'fd' ? '' : undefined, cur.sec === 'fd' ? dd : undefined); } await save(); if (cur.sec === 'fd') cur.fdir = null; project(pid); api.toast('تم رفع ' + fl.length + ' ملف ✔'); };
   up.onchange = async () => { api.toast('جارٍ الرفع…'); for (const f of up.files) await addFile(pid, cur.sec === 'fd' ? upSec(BASEF(), f.name) : cur.sec, f, '', cur.sec === 'fd' ? BASEF() : undefined); await save(); project(pid); api.toast('تم الرفع ✔'); };
   root.querySelectorAll('[data-o]').forEach(b => b.onclick = () => openFile(pid, b.dataset.o));
-  root.querySelector('[data-rp]').onclick = () => reportFlow(pid);
+  root.querySelector('[data-rp]').onclick = () => reportFlow(pid, { kind: 'general' });
+  root.querySelector('[data-rpm]').onclick = () => reportFlow(pid);
   root.querySelectorAll('[data-dr]').forEach(b => b.onclick = () => reportFlow(pid, { kind: 'drawing', focus: L.find(x => x.id === b.dataset.dr).name }));
   root.querySelectorAll('[data-dl]').forEach(b => b.onclick = async () => { const f = L.find(x => x.id === b.dataset.dl), u = URL.createObjectURL(new Blob([await api.kvGet('pjf:' + f.id)])), a = document.createElement('a'); a.href = u; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); });
   root.querySelectorAll('[data-rv]').forEach(b => b.onclick = () => reviewFlow(pid, b.dataset.rv));
@@ -532,15 +536,25 @@ async function callReport(pid, o) {
 - الأرقام والبنود والكميات تُنقل كما وردت بالحرف (الوحدة والعملة كما هي). لو حسبت مجموعًا أو نسبة، وضّح إنه محسوب من الأرقام الواردة وكيف.
 - اذكر مصدر كل معلومة مهمة بين قوسين بصيغة [اسم الملف، ص#] قدر الإمكان.
 - أسلوب مهني واضح بالعربية، مقسّم لعناوين، واستخدم جداول للأرقام المتعددة. لا مقدمات ولا حشو.`;
-  const body = { model: c.model, max_tokens: 12000, system, tools: [RTOOL], tool_choice: { type: 'tool', name: 'submit_report' }, messages: [{ role: 'user', content }] };
-  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 900000); let r;
+  const body = { model: c.model, max_tokens: 12000, stream: true, system, tools: [RTOOL], tool_choice: { type: 'tool', name: 'submit_report' }, messages: [{ role: 'user', content }] };
+  const ac = new AbortController(); let tm = setTimeout(() => ac.abort(), 600000), r;
   try { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json', 'x-api-key': c.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify(body) }); }
-  catch (e) { throw new Error(e.name === 'AbortError' ? 'انتهى الوقت' : 'مفيش اتصال بالإنترنت أو الاتصال اتحجب'); } finally { clearTimeout(tm); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) { const m = (j.error && j.error.message) || ('HTTP ' + r.status); throw new Error(r.status === 401 ? 'مفتاح API غلط أو منتهي' : r.status === 429 ? 'تجاوزت حد الاستخدام، جرّب بعد شوية' : r.status === 413 ? 'الملفات كبيرة على الـAPI' : m); }
-  const tu = (j.content || []).find(x => x.type === 'tool_use'); if (!tu) throw new Error('الرد مش مفهوم، جرّب تاني');
-  if (j.stop_reason === 'max_tokens') tu.input.missing = (tu.input.missing || []).concat('⚠ التقرير اتقطع لطول الرد — اطلب جزء محدد منه.');
-  return tu.input;
+  catch (e) { clearTimeout(tm); throw new Error(e.name === 'AbortError' ? 'انتهى الوقت' : 'مفيش اتصال بالإنترنت أو الاتصال اتحجب'); }
+  if (!r.ok) { clearTimeout(tm); const j = await r.json().catch(() => ({})), m = (j.error && j.error.message) || ('HTTP ' + r.status); throw new Error(r.status === 401 ? 'مفتاح API غلط أو منتهي' : r.status === 429 ? 'تجاوزت حد الاستخدام، جرّب بعد شوية' : r.status === 413 ? 'الملفات كبيرة على الـAPI' : m); }
+  let json = '', stop = '', buf = ''; const rd = r.body.getReader(), dec = new TextDecoder(); let last = 0;
+  try {
+    for (;;) {
+      const { done, value } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true }); clearTimeout(tm); tm = setTimeout(() => ac.abort(), 180000);
+      let i; while ((i = buf.indexOf('\n')) >= 0) { const ln = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!ln.startsWith('data:')) continue;
+        let ev; try { ev = JSON.parse(ln.slice(5)); } catch (e) { continue; }
+        if (ev.type === 'content_block_delta' && ev.delta && ev.delta.type === 'input_json_delta') { json += ev.delta.partial_json || ''; if (o.onProg && json.length - last > 400) { last = json.length; o.onProg(json.length); } }
+        else if (ev.type === 'message_delta' && ev.delta && ev.delta.stop_reason) stop = ev.delta.stop_reason;
+        else if (ev.type === 'error') throw new Error((ev.error && ev.error.message) || 'خطأ من الخدمة'); }
+    }
+  } catch (e) { if (e.name === 'AbortError') throw new Error('الاتصال وقف في النص — جرّب تاني'); throw e; } finally { clearTimeout(tm); }
+  let out; try { out = JSON.parse(json); } catch (e) { throw new Error('الرد اتقطع قبل ما يكمل، جرّب تاني'); }
+  if (stop === 'max_tokens') out.missing = (out.missing || []).concat('⚠ التقرير اتقطع لطول الرد — اطلب جزء محدد منه.');
+  return out;
 }
 async function renderReport(res, projName) {
   await fontsReady;
@@ -594,6 +608,7 @@ async function reportFlow(pid, preset) {
   if (!o) return; if (preset) Object.assign(o, preset); if (o.kind === 'custom' && !o.extra.trim()) return api.toast('اكتب طلبك للتقرير المخصص');
   api.toast('⏳ جارٍ كتابة التقرير… ممكن ياخد كام دقيقة'); root.querySelector('[data-rp]') && (root.querySelector('[data-rp]').disabled = true);
   try {
+    const t0 = Date.now(); o.onProg = n => api.toast('✍️ بيكتب التقرير… ' + Math.round(n / 4) + ' كلمة تقريبًا • ' + Math.round((Date.now() - t0) / 1000) + ' ث');
     const res = await callReport(pid, o), pdf = await renderReport(res, p.name);
     const nm = 'تقرير - ' + RTYPES[o.kind].split(' (')[0] + ' - ' + p.name + ' - ' + new Date().toISOString().slice(0, 10) + '.pdf';
     await addOutput(pid, nm, pdf, 'rep'); project(pid, 'rep'); api.toast('✅ التقرير جاهز في 📝 التقارير' + ((res.missing || []).length ? ` — فيه ${res.missing.length} معلومة غير واردة، راجعها في آخر التقرير` : ''));
