@@ -267,17 +267,19 @@ async function pickRootFlow() {
 
 /* ---------- screens ---------- */
 const openDirs = new Set();
-const fpOf = f => f.fp != null ? f.fp : [SECN[SECOF.get(f.id)], f.p].filter(Boolean).join('/');
+const OLD = '📦 ملفات قديمة (مش في الفولدر المربوط)';
+const fpOf = f => f.fp != null ? f.fp : OLD;
+const nat = (a, b) => String(a).localeCompare(String(b), 'ar', { numeric: true, sensitivity: 'base' });
 function explorer(A) {
-  if (cur.fdir == null) { let d = ''; for (;;) { const subs = new Set(); let here = 0; const pre = d ? d + '/' : ''; for (const f of A) { const x = fpOf(f); if (x === d) here++; else if (x.startsWith(pre)) subs.add(x.slice(pre.length).split('/')[0]); } if (!here && subs.size === 1) d = pre + [...subs][0]; else break; } cur.fdir = d; }
+  if (cur.fdir == null) cur.fdir = '';
   const cd = cur.fdir, pre = cd ? cd + '/' : '', subs = {}, files = [];
   for (const f of A) { const x = fpOf(f); if (x === cd) files.push(f); else if (x.startsWith(pre)) { const g = x.slice(pre.length).split('/')[0]; subs[g] = (subs[g] || 0) + 1; } }
   const parts = cd ? cd.split('/') : [];
   const crumbs = `<div class="cr"><button data-fc="">🏠 الكل</button>${parts.map((g, i) => `<span>›</span><button data-fc="${esc(parts.slice(0, i + 1).join('/'))}">${esc(g)}</button>`).join('')}</div>`;
   const up = cd ? `<button class="fo up" data-fc="${esc(parts.slice(0, -1).join('/'))}">⬆️ فولدر أعلى</button>` : '';
-  const ks = Object.keys(subs).sort((a, b) => a.localeCompare(b, 'ar')).map(k => `<button class="fo" data-fo="${esc(pre + k)}">📁 ${esc(k)} <small>(${subs[k]})</small></button>`).join('');
+  const ks = Object.keys(subs).sort((a, b) => (a === OLD) - (b === OLD) || nat(a, b)).map(k => `<button class="fo" data-fo="${esc(pre + k)}">📁 ${esc(k)} <small>(${subs[k]})</small></button>`).join('');
   const rn = D.files[cur.pid] ? D.files[cur.pid].rep.length : 0, rf = !cd ? `<button class="fo" data-s="rep">📝 تقارير <small>(${rn})</small></button>` : '';
-  return crumbs + up + rf + ks + files.map(rowHtml).join('') + (!ks && !files.length && !rf ? '<div class="sm">الفولدر فاضي.</div>' : '');
+  return crumbs + up + rf + ks + files.sort((a, b) => nat(a.name, b.name)).map(rowHtml).join('') + (!ks && !files.length && !rf ? '<div class="sm">الفولدر فاضي.</div>' : '');
 }
 
 function rowHtml(f) { return `<div class="rw"><span>${isPdf(f) ? '📄' : /\.(dxf|dwg)$/i.test(f.name) ? '📐' : /image/.test(f.type) ? '🖼' : /sheet|excel|csv|xls/i.test(f.type + f.name) ? '📊' : '📝'} ${esc(f.name)}<br><small>${sizeTxt(f.size)} • ${new Date(f.t).toLocaleDateString('ar-SA')}</small></span>
