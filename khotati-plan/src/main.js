@@ -626,7 +626,7 @@ window.addEventListener('resize', () => { if (tab === 'quran' && qs != null) mqF
 /* الموقع الحالي: الحي + المدينة + الوقت (بيتحدّث لوحده) */
 const distKm = (a, b, c, d) => { const r = x => x * Math.PI / 180, h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
 const clk = () => { const d = new Date(); return d.toLocaleTimeString('ar-u-nu-latn', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true }); };
-function locHtml() { const L = S.loc, nm = L && L.area ? L.area : (L ? 'موقعي' : place()[0]); return `<span class="lp">📍</span><b>${nm}</b>${L && L.city && L.city !== nm ? `<span class="lcy"> • ${L.city}</span>` : ''}<span class="lcc" id="lcc">${clk()}</span>`; }
+function locHtml() { const L = S.loc, nm = L && L.area ? L.area : (L ? 'موقعي' : place()[0]); const co = L && L.lat != null ? `${(+L.lat).toFixed(5)}° ، ${(+L.lng).toFixed(5)}°` : ''; return `<div class="lr1"><span class="lp">📍</span><span class="lnm">${nm}</span><span class="lcc" id="lcc">${clk()}</span></div><div class="lr2">${L && L.city && L.city !== nm ? `<span class="lcy">${L.city}</span>` : ''}${co ? `<span class="lco" dir="ltr">${co}</span>` : ''}</div>`; }
 let locBusy = false;
 async function locUpdate(force) {
   if (locBusy || !navigator.geolocation || (S.set.autoLoc === false && !force)) return; locBusy = true;

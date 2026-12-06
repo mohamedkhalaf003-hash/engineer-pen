@@ -32,7 +32,7 @@ import java.util.Locale;
 public class SpeakService extends Service {
     static final String CH = "kh_speak_v1";
     TextToSpeech tts; MediaPlayer mp; PowerManager.WakeLock wl; Handler h = new Handler(Looper.getMainLooper());
-    SensorManager sm; SensorEventListener shk; long lastSpike = 0; boolean done = false; int nid; String text = "", title = "", snd = "";
+    SensorManager sm; SensorEventListener shk; long lastSpike; boolean faceUp; long faceDown = 0; boolean done = false; int nid; String text = "", title = "", snd = "";
 
     @Override public IBinder onBind(Intent i) { return null; }
 
@@ -108,8 +108,15 @@ public class SpeakService extends Service {
             shk = new SensorEventListener() {
                 public void onAccuracyChanged(Sensor s, int x) { }
                 public void onSensorChanged(SensorEvent e) {
-                    double g = Math.sqrt(e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2]) - 9.81;
-                    if (Math.abs(g) > 11) { long t = System.currentTimeMillis(); if (t - lastSpike > 120 && t - lastSpike < 1200) h.post(() -> finish()); lastSpike = t; }
+                    float x = e.values[0], y = e.values[1], z = e.values[2];
+                    long t = System.currentTimeMillis();
+                    double g = Math.sqrt(x * x + y * y + z * z) - 9.81;
+                    /* هزّة قوية: اندفاعتان خلال 1.5 ثانية */
+                    if (Math.abs(g) > 5.5) { if (t - lastSpike > 80 && t - lastSpike < 1500) { h.post(() -> finish()); return; } lastSpike = t; }
+                    /* قلب الشاشة لتحت لمدة 0.3 ثانية (بعد ما كانت لفوق أو جنب) */
+                    if (z > 2) faceUp = true;
+                    if (z < -7) { if (faceDown == 0) faceDown = t; else if (faceUp && t - faceDown > 300) { h.post(() -> finish()); } }
+                    else faceDown = 0;
                 }
             };
             sm.registerListener(shk, a, SensorManager.SENSOR_DELAY_GAME);
