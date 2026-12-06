@@ -267,7 +267,7 @@ async function pickRootFlow() {
 
 /* ---------- screens ---------- */
 const openDirs = new Set();
-const fpOf = f => f.fp != null ? f.fp : (f.p || '');
+const fpOf = f => f.fp != null ? f.fp : [SECN[SECOF.get(f.id)], f.p].filter(Boolean).join('/');
 function explorer(A) {
   if (cur.fdir == null) { let d = ''; for (;;) { const subs = new Set(); let here = 0; const pre = d ? d + '/' : ''; for (const f of A) { const x = fpOf(f); if (x === d) here++; else if (x.startsWith(pre)) subs.add(x.slice(pre.length).split('/')[0]); } if (!here && subs.size === 1) d = pre + [...subs][0]; else break; } cur.fdir = d; }
   const cd = cur.fdir, pre = cd ? cd + '/' : '', subs = {}, files = [];

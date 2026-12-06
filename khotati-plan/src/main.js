@@ -626,7 +626,16 @@ window.addEventListener('resize', () => { if (tab === 'quran' && qs != null) mqF
 /* الموقع الحالي: الحي + المدينة + الوقت (بيتحدّث لوحده) */
 const distKm = (a, b, c, d) => { const r = x => x * Math.PI / 180, h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
 const clk = () => { const d = new Date(); return d.toLocaleTimeString('ar-u-nu-latn', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true }); };
-function locHtml() { const L = S.loc, nm = L && L.area ? L.area : (L ? 'موقعي' : place()[0]); const co = L && L.lat != null ? `${(+L.lat).toFixed(5)}° ، ${(+L.lng).toFixed(5)}°` : ''; return `<div class="lr1"><span class="lp">📍</span><span class="lnm">${nm}</span><span class="lcc" id="lcc">${clk()}</span></div><div class="lr2">${L && L.city && L.city !== nm ? `<span class="lcy">${L.city}</span>` : ''}${co ? `<span class="lco" dir="ltr">${co}</span>` : ''}</div>`; }
+const WXC = c => c === 0 ? ['☀️', 'صافي'] : c <= 2 ? ['⛅', 'غائم جزئياً'] : c === 3 ? ['☁️', 'غائم'] : c <= 48 ? ['🌫️', 'ضباب / غبار'] : c <= 57 ? ['🌦️', 'رذاذ'] : c <= 67 ? ['🌧️', 'مطر'] : c <= 77 ? ['❄️', 'ثلج'] : c <= 82 ? ['🌧️', 'زخات مطر'] : ['⛈️', 'عواصف رعدية'];
+function wxHtml() { const w = S.wx; if (!w) return '<div class="lr3"><span class="lw">🌡️ جارٍ جلب الحرارة…</span></div>'; const [ic, tx] = WXC(w.code); return `<div class="lr3"><span class="lt1">${ic} ${Math.round(w.temp)}°</span><span class="lw">${tx}<br><small>يُحَس كأنها ${Math.round(w.feel)}° • رطوبة ${Math.round(w.hum)}%</small></span></div>`; }
+function locHtml() { const L = S.loc, nm = L && L.area ? L.area : (L ? 'موقعي' : place()[0]); const co = L && L.lat != null ? `${(+L.lat).toFixed(5)}° ، ${(+L.lng).toFixed(5)}°` : ''; return `<div class="lr1"><span class="lp">📍</span><span class="lnm">${nm}</span><span class="lcc" id="lcc">${clk()}</span></div><div class="lr2">${L && L.city && L.city !== nm ? `<span class="lcy">${L.city}</span>` : ''}${co ? `<span class="lco" dir="ltr">${co}</span>` : ''}</div>${wxHtml()}`; }
+let wxBusy = false;
+async function wxUpdate(force) {
+  const la = S.loc ? S.loc.lat : S.set.lat, lo = S.loc ? S.loc.lng : S.set.lng; if (la == null || lo == null || wxBusy) return;
+  const w = S.wx; if (!force && w && Date.now() - w.t < 600000 && distKm(w.lat, w.lng, la, lo) < 5) return; wxBusy = true;
+  try { const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code&timezone=auto`); const c = (await r.json()).current; if (c && c.temperature_2m != null) { S.wx = { lat: la, lng: lo, t: Date.now(), temp: c.temperature_2m, feel: c.apparent_temperature, hum: c.relative_humidity_2m, code: c.weather_code }; save(); const b = $('#lcb'); if (b) b.innerHTML = locHtml(); } } catch (e) { }
+  wxBusy = false;
+}
 let locBusy = false;
 async function locUpdate(force) {
   if (locBusy || !navigator.geolocation || (S.set.autoLoc === false && !force)) return; locBusy = true;
@@ -640,6 +649,7 @@ async function locUpdate(force) {
     }
     if (S.set.autoLoc !== false && (S.set.lat == null || S.set.city !== 'gps' || distKm(S.set.lat, S.set.lng, la, lo) > 8)) { S.set.lat = la; S.set.lng = lo; S.set.city = 'gps'; save(); sched(); render(); }
     else { save(); const b = $('#lcb'); if (b) b.innerHTML = locHtml(); }
+    wxUpdate(force);
     if (force) toast('📍 ' + ((S.loc && S.loc.area) || 'تم تحديد موقعك'));
   } catch (e) { if (force) toast('تعذر تحديد الموقع — فعّل الموقع وصلاحيته'); }
   locBusy = false;
@@ -647,7 +657,7 @@ async function locUpdate(force) {
 function render() {
   const v = $('#view'), top = v.scrollTop;
   v.innerHTML = { home: vHome, adhkar: vAdhkar, quran: vQuran, today: vToday, work: vWork, week: vWeek, books: vBooks, content: vContent, cal: vCal, plan: vPlan }[tab]();
-  v.scrollTop = top;
+  v.scrollTop = top; document.body.classList.toggle('lt', tab === 'home');
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   $('#sub').textContent = fmt(new Date()) + ' • ' + hij(new Date());
   if (tab === 'quran' && qs != null && window.MUSHAF) mqFit();
@@ -1062,7 +1072,7 @@ if (DESK()) { try { DESK().onFired(m => { toast(m); if (/^﷽/.test(m)) playSal(
 else if (!Capacitor.isNativePlatform()) { setInterval(webTick, 15000); webTick(); }
 setInterval(() => { const n = $('#nx'); if (n && tab === 'today' && cur === iso(new Date())) n.innerHTML = nextTxt(); }, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); sched(); syncNow(); locUpdate(); } });
-setInterval(() => { const c = $('#lcc'); if (c) c.textContent = clk(); }, 1000); setInterval(() => { if (!document.hidden) locUpdate(); }, 180000); setTimeout(() => locUpdate(), 1500);
+setInterval(() => { const c = $('#lcc'); if (c) c.textContent = clk(); }, 1000); setInterval(() => { if (!document.hidden) locUpdate(); }, 180000); setTimeout(() => locUpdate(), 1500); setTimeout(() => wxUpdate(), 2500); setInterval(() => { if (!document.hidden) wxUpdate(); }, 600000);
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#lcb')) locUpdate(true); });
 syncNow(); setInterval(() => syncNow(), 60000);
 
