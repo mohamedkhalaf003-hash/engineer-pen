@@ -1,6 +1,7 @@
 const { app, BrowserWindow, Tray, Menu, shell, nativeImage, Notification, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
+{ const __af = require('./afdesk'); __af.register({ app, ipcMain: require('electron').ipcMain, shell: require('electron').shell, root: "خطتي" }); }
 app.setAppUserModelId('com.mohamed.khotati.desktop');
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 let win, tray, quitting = false;

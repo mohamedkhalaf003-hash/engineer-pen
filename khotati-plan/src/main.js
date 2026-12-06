@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { appFolder } from '../../common/appfolder.js';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { LocalNotifications } from '@capacitor/local-notifications';
@@ -60,7 +61,7 @@ let S; try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { }
 S = S || {};
 for (const k of ['track', 'books', 'series', 'weeks', 'batches']) S[k] = S[k] || {};
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } };
-function save() { if (S.sync) stamp0(); persist(); syncSoon(); }
+function save() { if (S.sync) stamp0(); persist(); syncSoon(); try { AF.backup('khotati-backup.json', () => JSON.stringify(S, (k, v) => (k === 'sync' || k === 'mt' || k === 'sh') ? undefined : v)); } catch (e) { } }
 
 for (const k of ['ev', 'acts', 'ad', 'work']) S[k] = S[k] || {};
 if (S.set && !S.set.pre2) { S.set.pre2 = 1; S.set.preT = 2; }
@@ -666,7 +667,9 @@ document.addEventListener('input', e => {
 });
 
 /* ---------- backup / export ---------- */
+const AF = appFolder('خطتي', 'خطتي');
 async function out(name, text, mime) {
+  try { AF.out(name, text); } catch (e) { }
   if (Capacitor.isNativePlatform()) {
     try {
       const r = await Filesystem.writeFile({ path: name, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 });
@@ -1020,3 +1023,19 @@ else if (!Capacitor.isNativePlatform()) { setInterval(webTick, 15000); webTick()
 setInterval(() => { const n = $('#nx'); if (n && tab === 'today' && cur === iso(new Date())) n.innerHTML = nextTxt(); }, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); sched(); syncNow(); } });
 syncNow(); setInterval(() => syncNow(), 60000);
+
+/* ---- فولدر «خطتي»: إنشاء + استيراد نسخة احتياطية ---- */
+setTimeout(async () => {
+  try {
+    if (!AF.ok) return;
+    const ok = await AF.init(toast); if (!ok) return; toast('📁 فولدر «خطتي» جاهز');
+    AF.backup('khotati-backup.json', () => JSON.stringify(S, (k, v) => (k === 'sync' || k === 'mt' || k === 'sh') ? undefined : v));
+    AF.watch(async (name, buf) => {
+      if (!/\.json$/i.test(name)) return false;
+      const j = JSON.parse(new TextDecoder().decode(buf)); if (!j || !j.track) return false;
+      if (!confirm('لقيت نسخة احتياطية «' + name + '» في الفولدر. أسترجعها؟ (هتغيّر بيانات خطتي الحالية)')) return false;
+      for (const k of ['track', 'books', 'series', 'weeks', 'batches', 'ev', 'acts', 'ad']) S[k] = j[k] || {};
+      if (j.set) S.set = j.set; if (j.custom) S.custom = j.custom; save(); toast('تم الاسترجاع'); setTimeout(() => location.reload(), 600); return true;
+    }, toast);
+  } catch (e) { }
+}, 3500);

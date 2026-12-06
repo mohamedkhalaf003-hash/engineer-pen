@@ -6,13 +6,39 @@
   "main": "main.js",
   "description": "مراجعة مشاريع - Project Review",
   "author": "Mohamed Khalaf",
-  "devDependencies": { "electron": "^33.0.0", "electron-builder": "^25.1.8" },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
   "build": {
     "appId": "com.mohamed.mashari3.desktop",
     "productName": "Mashari3",
-    "files": ["main.js", "preload.js", "app/**/*"],
+    "files": [
+      "afdesk.js",
+      "main.js",
+      "preload.js",
+      "app/**/*"
+    ],
     "icon": "icon.png",
-    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }] },
-    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true, "artifactName": "Mashari3-Setup.exe", "runAfterFinish": true, "createDesktopShortcut": true, "shortcutName": "مراجعة مشاريع", "deleteAppDataOnUninstall": false }
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Mashari3-Setup.exe",
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "مراجعة مشاريع",
+      "deleteAppDataOnUninstall": false
+    }
   }
 }

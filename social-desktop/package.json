@@ -14,6 +14,8 @@
     "appId": "com.mohamed.manshurati.desktop",
     "productName": "Manshurati",
     "files": [
+      "afdesk.js",
+      "preload.js",
       "main.js",
       "app/**/*"
     ],

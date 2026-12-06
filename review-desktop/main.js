@@ -1,6 +1,7 @@
 const { app, BrowserWindow, shell, ipcMain, dialog, net } = require('electron');
 const path = require('path'), http = require('http'), fs = require('fs'), os = require('os'), cp = require('child_process');
 const { Readable } = require('stream'), { pipeline } = require('stream/promises');
+{ const __af = require('./afdesk'); __af.register({ app, ipcMain: require('electron').ipcMain, shell: require('electron').shell, root: "مراجعة مشاريع" }); }
 app.setAppUserModelId('com.mohamed.mashari3.desktop');
 if (!app.requestSingleInstanceLock()) app.quit();
 let win;
@@ -21,7 +22,8 @@ function serve(port) {
 /* ---- ربط الفولدرات ---- */
 const SECS = ['مراجع', 'مدخلات', 'مخرجات', 'مستخلصات', 'جداول كميات', 'مخططات', 'مواد', 'تقارير'], EXT = /^(?!~\$|\.|thumbs\.db$|desktop\.ini$).+(?<!\.(tmp|bak|lnk|crdownload))$/i;
 const cfgFile = () => path.join(app.getPath('userData'), 'folders.json');
-const cfg = () => { try { return Object.assign({ root: '', map: {} }, JSON.parse(fs.readFileSync(cfgFile(), 'utf8'))); } catch (e) { return { root: '', map: {} }; } };
+const DEFROOT = () => path.join(app.getPath('desktop'), 'مراجعة مشاريع');
+const cfg = () => { let c; try { c = Object.assign({ root: '', map: {} }, JSON.parse(fs.readFileSync(cfgFile(), 'utf8'))); } catch (e) { c = { root: '', map: {} }; } if (!c.root) { c.root = DEFROOT(); try { fs.mkdirSync(c.root, { recursive: true }); } catch (e) { } } return c; };
 const saveCfg = c => { fs.mkdirSync(path.dirname(cfgFile()), { recursive: true }); fs.writeFileSync(cfgFile(), JSON.stringify(c)); };
 const clean = s => String(s).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '').trim() || '_';
 const projDir = (pid, name) => { const c = cfg(); return c.map[pid] || (c.root ? path.join(c.root, clean(name)) : null); };

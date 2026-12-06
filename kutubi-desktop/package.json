@@ -14,6 +14,8 @@
     "appId": "com.mohamed.kutubi.desktop",
     "productName": "Kutubi",
     "files": [
+      "afdesk.js",
+      "preload.js",
       "main.js",
       "app/**/*"
     ],

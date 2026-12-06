@@ -1,3 +1,4 @@
+import { AF } from './afinit.js';
 import HERO from './hero.js';
 import { curDhikr } from './dhikr.js';
 import { initSync } from './sync.js';
@@ -430,6 +431,7 @@ async function exportPdf(p) {
   return await doc.save();
 }
 async function deliver(out, base, share, ext = 'pdf') {
+  try { AF.out(base + '.' + ext, out); } catch (e) { }
   if (Capacitor.isNativePlatform()) {
     let b64 = ''; const CH = 0x8000;
     for (let i = 0; i < out.length; i += CH) b64 += String.fromCharCode.apply(null, out.subarray(i, i + CH));
@@ -546,3 +548,13 @@ fontsReady.then(() => setTimeout(() => S.panes.forEach(q => q.pages.forEach(g =>
   } else addPane('draft', 'مسودة', [{ w: A4[0], h: A4[1], strokes: [] }]);
   setTimeout(() => { READY = true; }, 2000);
 })();
+
+/* ---- فولدر التطبيق: إنشاء + استيراد ---- */
+addEventListener('af-toast', e => toast(e.detail));
+setTimeout(async () => {
+  try {
+    if (!AF.ok) return;
+    const ok = await AF.init(m => dispatchEvent(new CustomEvent('af-toast', { detail: m })));
+    if (ok) { toast('📁 فولدر «' + AF.root + '» جاهز'); AF.watch(async (name, buf) => /\.pdf$/i.test(name) ? !!(await openBytes(buf, name)) : false, toast); }
+  } catch (e) { }
+}, 2500);

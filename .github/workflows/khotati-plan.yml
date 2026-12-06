@@ -2,7 +2,7 @@ name: Build Khotati Plan APK
 on:
   push:
     branches: [main]
-    paths: ['khotati-plan/**', '.github/workflows/khotati-plan.yml']
+    paths: ['common/**', 'khotati-plan/**', '.github/workflows/khotati-plan.yml']
   workflow_dispatch: {}
 permissions:
   contents: write
@@ -60,6 +60,8 @@ jobs:
           pip install pillow
           python3 make_icons.py
           sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
+      - name: App folder plugin (فولدر التطبيق)
+        run: bash "$GITHUB_WORKSPACE/common/android-setup.sh" android com.mohamed.khotatiplan
       - run: npx cap sync android
       - name: Build release APK
         run: cd android && for i in 1 2 3; do ./gradlew assembleRelease --no-daemon && break; echo retry $i; sleep 45; done; test -f app/build/outputs/apk/release/app-release-unsigned.apk

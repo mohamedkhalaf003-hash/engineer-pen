@@ -1,4 +1,6 @@
 /* منشوراتي — تطبيق كتابة منشورات السوشيال: أقسام + طريقة كتابة + طريقة شغل + دستور، والمسؤول عن كل حاجة هو أنت */
+import { appFolder } from '../../common/appfolder.js';
+const AF = appFolder('منشوراتي', 'منشوراتي');
 const $ = s => document.querySelector(s), app = $('#app');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-3);
@@ -11,7 +13,8 @@ const CONST0 = `١) أنا المسؤول عن كل فكرة ورأي في ال�
 const SEC0 = [['✍️', 'منشور رأي'], ['📚', 'منشور معلومة'], ['🕌', 'منشور ديني'], ['🏗️', 'منشور هندسي'], ['📖', 'قصة وتجربة']];
 let S = { sections: SEC0.map(([ic, n]) => ({ id: uid(), ic, n, method: '', work: '', ex: '' })), cons: CONST0, posts: [], key: '', model: 'claude-sonnet-5-5' };
 try { const d = JSON.parse(localStorage.getItem('ms:data') || 'null'); if (d && d.sections) S = Object.assign(S, d); } catch (e) { }
-const save = () => { try { localStorage.setItem('ms:data', JSON.stringify(S)); } catch (e) { toast('مفيش مساحة تخزين كفاية'); } };
+const bkTxt = () => JSON.stringify(Object.assign({}, S, { key: '' }));
+const save = () => { try { localStorage.setItem('ms:data', JSON.stringify(S)); } catch (e) { toast('مفيش مساحة تخزين كفاية'); } try { AF.backup('manshurati-backup.json', bkTxt); } catch (e) { } };
 const copy = async t => { try { await navigator.clipboard.writeText(t); } catch (e) { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); } toast('✅ اتنسخ'); };
 let cur = { v: 'home' };
 function go(v, o = {}) { cur = Object.assign({ v }, o); render(); app.scrollTop = 0; }
@@ -76,7 +79,7 @@ function bind() {
     const keep = () => { cur.topic = $('#wt').value; cur.note = $('#wn').value; cur.web = $('#ws').checked; };
     A('#wg', () => { keep(); if (!cur.topic.trim()) return toast('اكتب الموضوع الأول'); gen(false); });
     A('#wc', () => copy($('#wo').innerText));
-    A('#wsv', () => { S.posts.unshift({ id: uid(), sid: cur.id, text: $('#wo').innerText, t: Date.now() }); S.posts = S.posts.slice(0, 300); save(); toast('اتحفظ في السجل'); });
+    A('#wsv', () => { const tx0 = $('#wo').innerText, sc = S.sections.find(x => x.id === cur.id); try { AF.out('منشورات/' + (sc ? sc.n : 'عام') + '/' + new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-') + '.txt', tx0); } catch (e) { } S.posts.unshift({ id: uid(), sid: cur.id, text: $('#wo').innerText, t: Date.now() }); S.posts = S.posts.slice(0, 300); save(); toast('اتحفظ في السجل'); });
     A('#wrb', () => { keep(); const r = $('#wr').value.trim(); if (!r) return toast('اكتب التعديل المطلوب'); cur.res = $('#wo').innerText; gen(r); });
   }
 }
@@ -120,3 +123,18 @@ async function gen(revise) {
   cur.busy = false; render();
 }
 render();
+
+/* ---- فولدر «منشوراتي»: إنشاء + استيراد ---- */
+setTimeout(async () => {
+  try {
+    if (!AF.ok) return;
+    const ok = await AF.init(toast); if (!ok) return; toast('📁 فولدر «منشوراتي» جاهز');
+    AF.backup('manshurati-backup.json', bkTxt);
+    AF.watch(async (name, buf) => {
+      const t = new TextDecoder().decode(buf);
+      if (/\.json$/i.test(name)) { const d = JSON.parse(t); if (!d.sections || !confirm('لقيت نسخة احتياطية «' + name + '» في الفولدر. أسترجعها؟')) return false; S = Object.assign(S, d, { key: S.key }); save(); render(); return true; }
+      if (/\.(txt|md)$/i.test(name) && t.trim()) { S.posts.unshift({ id: uid(), sid: (S.sections[0] || {}).id || '', text: t.trim(), t: Date.now() }); save(); return true; }
+      return false;
+    }, toast);
+  } catch (e) { }
+}, 3000);

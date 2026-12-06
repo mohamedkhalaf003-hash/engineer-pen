@@ -1,4 +1,5 @@
 import DHK from './dhikr100.json';
+import { appFolder } from '../../common/appfolder.js';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { S, CFG, CFG0, saveCfg, $, esc, uid, NATIVE, toast, wc, tx, dbAll, dbDel, save, putFile, trPut, trGet, pgPut, inkGet, inkPut, bookById, isDone, nodeWords, treeOf, sumWords, walk, getNode, loadTrees, peopleIndex, parseMd, toMd, toHtml, fmtT, BS, authorsOf } from './core.js';
@@ -189,8 +190,10 @@ function finder() {
     } catch (er) { out.textContent = '⚠ ' + (er.message || er); }
   };
 }
+const AF = appFolder('كتب', 'كتب');
 async function shareFile(name, text, mime) {
   name = name.replace(/[\\/:*?"<>|]/g, '_');
+  try { AF.out(name, text); } catch (e) { }
   try {
     if (NATIVE) { const r = await Filesystem.writeFile({ path: name, data: btoa(unescape(encodeURIComponent(text))), directory: Directory.Cache }); await Share.share({ title: name, url: r.uri }); }
     else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: mime + ';charset=utf-8' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
@@ -231,3 +234,17 @@ async function migrate(b) {
   S.books = await dbAll(); for (const b of S.books) { try { await migrate(b); b.chunks.forEach(c => { if (c.tree) delete c.tree; }); } catch (e) { } }
   render(); setTimeout(resumeAll, 600);
 })();
+
+/* ---- فولدر «كتب»: إنشاء + استيراد ---- */
+setTimeout(async () => {
+  try {
+    if (!AF.ok) return;
+    const ok = await AF.init(toast); if (!ok) return; toast('📁 فولدر «كتب» جاهز');
+    AF.watch(async (name, buf) => {
+      const f = new File([buf], name);
+      if (/\.json$/i.test(name)) { await restore(f); return true; }
+      if (/\.(pdf|txt|md|png|jpe?g|webp)$/i.test(name)) { await ingest([f]); return true; }
+      return false;
+    }, toast);
+  } catch (e) { }
+}, 3000);
