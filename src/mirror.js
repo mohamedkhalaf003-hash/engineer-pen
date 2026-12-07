@@ -135,6 +135,7 @@ export function initMirror(X) {
   function connected(on) {
     if (on === st.peer) return; st.peer = on;
     const b = document.querySelector(desk ? '#bmi small' : '#bmr small');
+    const lk = document.querySelector('#blk'); if (lk) { lk.classList.toggle('on', on); lk.classList.remove('sr'); lk.title = on ? 'متصل — الشغل بيتحفظ على الاتنين' : 'اضغط للربط'; }
     if (b) b.textContent = on ? (desk ? 'الموبايل: متصل ✓' : 'اللابتوب: متصل ✓') : (desk ? 'ربط الموبايل' : 'ميرور اللابتوب');
     if (on) { toast(desk ? '📱 الموبايل اتوصّل — الشغل بيتحفظ على الاتنين' : '📺 اتوصّل باللابتوب — الشغل بيتحفظ على الاتنين'); pdfPanes().forEach(offer); }
     else { toast('انفصل الاتصال بالجهاز التاني'); S.panes.forEach(p => { p.sh = false; }); }
@@ -143,7 +144,7 @@ export function initMirror(X) {
     on: true, available: true, opened: p => { if (!st.muteOpen) offer(p); }, sync, view, live,
     liveEnd() { st.liveMeta = null; },
     resync() { if (st.peer) pdfPanes().forEach(offer); },
-    saved: p => { if (st.peer && p.did) emit({ t: 'save', did: p.did }); }
+    saved: p => { if (st.peer && p.did) { emit({ t: 'save', did: p.did }); toast(desk ? '💾 اتحفظ هنا وبيتحفظ على الموبايل كمان' : '💾 اتحفظ هنا وبيتحفظ على اللابتوب كمان'); } }
   };
 
   /* ============ لابتوب ============ */
@@ -203,9 +204,11 @@ export function initMirror(X) {
         if (!st.peer && (force || document.visibilityState === 'visible')) {
           const full = force || Date.now() - lastFull > 60000; if (full) lastFull = Date.now();
           const ip = await find(full);
+          if (!ip) { const l1 = document.querySelector('#blk'); if (l1) l1.classList.remove('sr'); }
           if (ip && await hello(ip)) { connected(true); await pollLoop(); }
           else if (force) {
             const t = prompt('ما لقيتش اللابتوب لوحدي. افتح Engineer Pen على اللابتوب (زر «📱 ربط الموبايل») واكتب الرقم اللي هيظهرلك:', lsGet('ep:lap') || '');
+            const lk0 = document.querySelector('#blk'); if (lk0) lk0.classList.remove('sr');
             if (t && t.trim()) { const ip2 = t.trim(); if (await ping(ip2, 2500) && await hello(ip2)) { connected(true); await pollLoop(); } else toast('مش واصل للابتوب على ' + ip2); }
           }
         }
@@ -216,6 +219,6 @@ export function initMirror(X) {
   setTimeout(auto, 3500);
   return {
     ...common, desk: false,
-    toggle() { if (st.peer) toast('📺 متصل باللابتوب — الشغل بيتحفظ على الاتنين'); else { toast('🔎 بدوّر على اللابتوب…'); st.force = true; auto(); } }
+    toggle() { if (st.peer) toast('📺 متصل باللابتوب — الشغل بيتحفظ على الاتنين'); else { toast('🔎 بدوّر على اللابتوب…'); const lk = document.querySelector('#blk'); if (lk) lk.classList.add('sr'); st.force = true; auto(); } }
   };
 }

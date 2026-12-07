@@ -75,7 +75,7 @@ document.body.innerHTML = `
 </div>
 <button id="showbar" data-a="show" hidden>▼ إظهار الأدوات</button>
 <div id="panes"></div>
-<div id="fabs"><button class="fab" data-a="share" title="مشاركة">📤</button><button class="fab main" data-a="save">💾<span>حفظ</span></button></div>
+<div id="fabs"><button class="fab" id="blk" data-a="link" title="ربط الموبايل واللابتوب" hidden>📲</button><button class="fab" data-a="share" title="مشاركة">📤</button><button class="fab main" data-a="save">💾<span>حفظ</span></button></div>
 <input id="file" type="file" accept="application/pdf" multiple hidden>
 <div id="toast"></div>`;
 if (Capacitor.isNativePlatform()) document.documentElement.classList.add('native');
@@ -119,6 +119,7 @@ html.native #toast{bottom:calc(max(env(safe-area-inset-bottom),34px) + 120px)}
 .fab{border:0;border-radius:50%;width:52px;height:52px;font-size:22px;background:#374151;color:#fff;box-shadow:0 4px 14px #0008}
 .fab.main{width:72px;height:72px;background:#0f766e;font-size:26px;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .fab.main span{font-size:12px;font-weight:700;margin-top:2px}
+#blk{background:#6b7280;position:relative}#blk.on{background:#16a34a;box-shadow:0 0 0 4px #16a34a44,0 4px 14px #0008}#blk.sr{background:#d97706;animation:bp 1s infinite}@keyframes bp{50%{opacity:.55}}
 #toast{bottom:110px;max-width:90%;text-align:center;white-space:pre-line}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#000c;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:.3s;pointer-events:none;font-size:14px}
 #toast.s{opacity:1}
@@ -511,7 +512,7 @@ document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
   if (a === 'stamp' && PJ) PJ.pickStamp().then(st => { if (st) { S.stampPending = st; setTool('stp'); toast('اضغط على الصفحة في مكان الختم'); } });
   if (a === 'itbig' || a === 'itsmall' || a === 'itedit' || a === 'itdel') itemAct(a);
   if (a === 'open') fileIn.click();
-  if (a === 'mirror') MIR.toggle && MIR.toggle(b);
+  if (a === 'mirror' || a === 'link') { if (MIR.toggle) MIR.toggle(b); else if (MIR.info) document.querySelector('[data-a=mirinfo]').click(); }
   if (a === 'mirinfo') MIR.info && MIR.info().then(ips => alert('الموبايل بيتوصّل لوحده لما يبقى على نفس الواي فاي (أو تيذرنج USB / بلوتوث) والبرنامج مفتوح عليه.\n\nلو ما اتوصّلش، اكتب الرقم ده في الموبايل لما يسأل:\n\n' + (ips.length ? ips.join('\n') : 'مفيش شبكة') + '\n\nأي PDF تفتحه أو تخطط عليه في واحد يظهر ويتحفظ في الاتنين.'));
   if (a === 'draft') addPane('draft', 'مسودة', [{ w: A4[0], h: A4[1], strokes: [] }]);
   if (a === 'nb') addPane('nb', 'نوت بوك', [{ w: A4[0], h: A4[1], strokes: [] }]);
@@ -541,7 +542,7 @@ async function checkUpdate() {
   } catch (e) { }
 }
 setTimeout(checkUpdate, 6000);
-MIR = initMirror({ S, toast, openBytes, redrawInk, drawStroke, autosave, savePane, REVIEW }); if (!REVIEW && MIR.available) { const bb = $(MIR.desk ? '#bmi' : '#bmr'); if (bb) bb.hidden = false; }
+MIR = initMirror({ S, toast, openBytes, redrawInk, drawStroke, autosave, savePane, REVIEW }); if (!REVIEW && MIR.available) { const bb = $(MIR.desk ? '#bmi' : '#bmr'); if (bb) bb.hidden = false; const lk = $('#blk'); if (lk) lk.hidden = false; }
 initProj({ S, toast: m => toast(m), kvGet, kvSet, openBytes, redraw: g => redrawInk(g), autosave, deliver }).then(x => { PJ = x; if (REVIEW) setTimeout(() => x.open(), 300); });
 fontsReady.then(() => setTimeout(() => S.panes.forEach(q => q.pages.forEach(g => g.ink && redrawInk(g))), 600));
 (async () => {
