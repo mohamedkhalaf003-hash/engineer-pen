@@ -2,6 +2,7 @@ import { AF } from './afinit.js';
 import HERO from './hero.js';
 import { curDhikr } from './dhikr.js';
 import { initSync } from './sync.js';
+import { initMirror } from './mirror.js';
 import { strokesToCanvas, recognize } from './ocr.js';
 import { REVIEW, initProj, stampImg, stampData, fitText, makeText, wrap, fontOf, fontsReady } from './proj.js';
 import * as pdfjs from 'pdfjs-dist/build/pdf.min.mjs';
@@ -23,9 +24,9 @@ const idb = () => new Promise((res, rej) => { const r = indexedDB.open('engpen',
 async function kvSet(k, v) { try { const db = await idb(); db.transaction('kv', 'readwrite').objectStore('kv').put(v, k); } catch (e) { } }
 async function kvGet(k) { try { const db = await idb(); return await new Promise(r => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }); } catch (e) { return null; } }
 let DIRTY = false, READY = false, PJ = null;
-const snap = () => ({ orient: S.orient, panes: S.panes.map(p => ({ kind: p.kind, name: p.name, proj: p.proj || null, bytes: p.bytes || null, zoom: p.zoom, pages: p.pages.map(g => ({ w: g.w, h: g.h, strokes: g.strokes })) })) });
+const snap = () => ({ orient: S.orient, panes: S.panes.filter(p => !p.mirror).map(p => ({ kind: p.kind, name: p.name, proj: p.proj || null, bytes: p.bytes || null, zoom: p.zoom, pages: p.pages.map(g => ({ w: g.w, h: g.h, strokes: g.strokes })) })) });
 const sy = REVIEW ? { touch() { }, soon() { }, applying: false, setup() { } } : initSync({ snapshot: snap, kvGet, kvSet, toast: m => toast(m) });
-let saveT; const autosave = () => { if (READY) { DIRTY = true; sy.touch(); } clearTimeout(saveT); saveT = setTimeout(persist, 900); };
+let MIR = { hook() { } }; let saveT; const autosave = () => { try { MIR.sync && MIR.sync(); } catch (e) { } if (READY) { DIRTY = true; sy.touch(); } clearTimeout(saveT); saveT = setTimeout(persist, 900); };
 function persist() {
   if (sy.applying) return;
   kvSet('state', snap());
@@ -68,6 +69,8 @@ document.body.innerHTML = `
   <button data-a="hide"><b>▲</b><small>إخفاء الأدوات</small></button>
   <button data-a="about"><b><img class="av" alt=""></b><small>الرئيسية</small></button>
   <button data-a="sync"><b>🔗</b><small>مزامنة</small></button>
+  <button data-a="mirror" id="bmr" hidden><b>📺</b><small>ميرور اللابتوب</small></button>
+  <button data-a="mirinfo" id="bmi" hidden><b>📱</b><small>ربط الموبايل</small></button>
  </div></section>
 </div>
 <button id="showbar" data-a="show" hidden>▼ إظهار الأدوات</button>
@@ -193,7 +196,7 @@ function addPane(kind, name, pages, extra = {}) {
   });
   el.addEventListener('pointerdown', () => setActive(p), true);
   wireInput(p);
-  p.body.addEventListener('scroll', () => requestAnimationFrame(() => renderVisible(p)));
+  p.body.addEventListener('scroll', () => { requestAnimationFrame(() => renderVisible(p)); try { MIR.view && MIR.view(p); } catch (e) { } });
   S.panes.push(p); setActive(p); buildPages(p); layoutPanes(); autosave();
   return p;
 }
@@ -305,7 +308,7 @@ function wireInput(p) {
   body.addEventListener('pointerdown', e => {
     body.setPointerCapture(e.pointerId);
     if (e.pointerType === 'touch' && !S.finger) { try { if (!localStorage.getItem('ep:hint')) { localStorage.setItem('ep:hint', '1'); toast('لو جوالك من غير قلم: دوس زرار ☝️ «الكتابة بالإصبع» عشان تكتب بإيدك'); } } catch (x) { } }
-    if (isPen(e)) {
+    if (isPen(e) && !p.mirror) {
       const g = pageAt(e) || p.pages.find(x => { const r = x.el.getBoundingClientRect(); return e.clientY >= r.top && e.clientY <= r.bottom; });
       if (!g) return;
       if (S.tool === 'txt' || S.tool === 'sel' || S.tool === 'stp') {
@@ -344,6 +347,7 @@ function wireInput(p) {
         const c = g.ink, k = c.getContext('2d');
         if (cur.s.p.length === 1) drawStroke(k, cur.s, c.width, c.height);
         else drawStroke(k, { ...cur.s, p: cur.s.p.slice(-2) }, c.width, c.height);
+        try { MIR.live && MIR.live(S.panes.find(q => q.pages.includes(g)), g, cur.s); } catch (e) { }
       }
     });
   }
@@ -370,7 +374,7 @@ function wireInput(p) {
       const g = cur.g;
       if (cur.erase) { if (cur.removed.length) p.undo.push({ t: 'del', g, s: cur.removed }); }
       else if (cur.s.p.length) { g.strokes.push(cur.s); p.undo.push({ t: 'add', g, s: cur.s }); if (cur.s.k) schedConv(g); }
-      cur = null; autosave(); return;
+      cur = null; try { MIR.liveEnd && MIR.liveEnd(); } catch (e) { } autosave(); return;
     }
     if (touches.delete(e.pointerId) && touches.size === 0 && !pinch) {
       const f = () => { if (Math.abs(vel) < .3 && Math.abs(velY) < .3) return; body.scrollLeft += vel; body.scrollTop += velY; vel *= .94; velY *= .94; requestAnimationFrame(f); };
@@ -388,7 +392,7 @@ async function openBytes(bytes, name, proj) {
     const pdf = await pdfjs.getDocument({ data: bytes.slice(0), cMapUrl: 'pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: 'pdfjs/standard_fonts/', useSystemFonts: true, disableFontFace: true }).promise;
     const pages = [];
     for (let i = 1; i <= pdf.numPages; i++) { const v = (await pdf.getPage(i)).getViewport({ scale: 1 }); pages.push({ w: v.width, h: v.height, strokes: [] }); }
-    return addPane('pdf', name, pages, { bytes, pdf, proj });
+    const np = addPane('pdf', name, pages, { bytes, pdf, proj }); if (np && MIR.opened && !String(name).startsWith('📱 ')) MIR.opened(np); return np;
   } catch (e) { toast('تعذّر فتح ' + name); return null; }
 }
 async function openPdfFiles(files) { for (const f of files) { if (!await openBytes(await f.arrayBuffer(), f.name)) break; } }
@@ -505,6 +509,8 @@ document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
   if (a === 'stamp' && PJ) PJ.pickStamp().then(st => { if (st) { S.stampPending = st; setTool('stp'); toast('اضغط على الصفحة في مكان الختم'); } });
   if (a === 'itbig' || a === 'itsmall' || a === 'itedit' || a === 'itdel') itemAct(a);
   if (a === 'open') fileIn.click();
+  if (a === 'mirror') MIR.toggle && MIR.toggle(b);
+  if (a === 'mirinfo') MIR.info && MIR.info().then(ips => alert('ميرور الموبايل:\n\nافتح Engineer Pen على الموبايل واضغط «📺 ميرور اللابتوب» — هيلاقي اللابتوب لوحده.\nلو ما لقاهوش اكتب الرقم ده:\n\n' + (ips.length ? ips.join('\n') : 'مفيش شبكة') + '\n\n(الاتنين لازم على نفس الواي فاي أو تيذرنج USB)'));
   if (a === 'draft') addPane('draft', 'مسودة', [{ w: A4[0], h: A4[1], strokes: [] }]);
   if (a === 'nb') addPane('nb', 'نوت بوك', [{ w: A4[0], h: A4[1], strokes: [] }]);
   if (a === 'finger') { S.finger = !S.finger; b.querySelector('small').textContent = 'الكتابة بالإصبع: ' + (S.finger ? 'نعم' : 'لا'); b.classList.toggle('on', S.finger); try { localStorage.setItem('ep:finger', S.finger ? '1' : '0'); } catch (e) { } toast(S.finger ? 'تمام — اكتب بإصبعك أو بالقلم. للتمرير والتكبير استخدم إصبعين.' : 'القلم بس هو اللي بيكتب، والإصبع للتمرير.'); }
@@ -533,6 +539,7 @@ async function checkUpdate() {
   } catch (e) { }
 }
 setTimeout(checkUpdate, 6000);
+MIR = initMirror({ S, toast, openBytes, redrawInk, drawStroke, setZoom }); if (!REVIEW && MIR.available) { const bb = $(MIR.desk ? '#bmi' : '#bmr'); if (bb) bb.hidden = false; }
 initProj({ S, toast: m => toast(m), kvGet, kvSet, openBytes, redraw: g => redrawInk(g), autosave, deliver }).then(x => { PJ = x; if (REVIEW) setTimeout(() => x.open(), 300); });
 fontsReady.then(() => setTimeout(() => S.panes.forEach(q => q.pages.forEach(g => g.ink && redrawInk(g))), 600));
 (async () => {

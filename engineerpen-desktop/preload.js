@@ -6,3 +6,10 @@
     read: (r, rel) => __i('af:read', r, rel), open: r => __i('af:open', r)
   });
 }
+{
+  const { contextBridge: __c2, ipcRenderer: __r2 } = require('electron');
+  __c2.exposeInMainWorld('epMirror', {
+    on: cb => __r2.on('mir:msg', async (e, id, m) => { let r; try { r = await cb(m); } catch (x) { r = { ok: true }; } __r2.send('mir:rep', id, r); }),
+    info: () => __r2.invoke('mir:info')
+  });
+}

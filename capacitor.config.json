@@ -1,1 +1,1 @@
-{"appId":"com.engineerpen.app","appName":"Engineer Pen","webDir":"www","android":{"backgroundColor":"#111827"}}
+{"appId":"com.engineerpen.app","appName":"Engineer Pen","webDir":"www","android":{"backgroundColor":"#111827"},"server":{"cleartext":true}}
