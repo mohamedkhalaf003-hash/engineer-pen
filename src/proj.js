@@ -65,6 +65,11 @@ async function load() {
   D.gone = D.gone || {}; D.projects.forEach(p => { const F = D.files[p.id] = D.files[p.id] || {}; SECS.forEach(k => { F[k] = F[k] || []; }); });
   mirrored = new Set((await api.kvGet('pj:mir')) || []);
   /* تحديث لمرة واحدة (مراجعة مشاريع بس): مسح كل الملفات المرفوعة وإبقاء أسماء المشاريع */
+  /* تنظيف لمرة واحدة: شيل كل الملفات اللي دخلت بالفحص التلقائي (من البرنامج بس، الملفات على الجهاز زي ما هي) */
+  if (REVIEW && !(await api.kvGet('pj:clean4'))) {
+    const gone = []; for (const p of D.projects) for (const k of SECS) { for (const f of D.files[p.id][k]) { gone.push(p.name + '/' + k + '/' + f.name); await api.kvSet('pjf:' + f.id, null); bury(f.id); } D.files[p.id][k] = []; }
+    mirrored = new Set(); await api.kvSet('pj:mir', []); await api.kvSet('pj:removed4', gone.slice(0, 5000)); await api.kvSet('pj:clean4', 1); await api.kvSet('pj:data', D);
+  }
   if (REVIEW && !(await api.kvGet('pj:wipe3'))) {
     for (const p of D.projects) for (const k of SECS) { for (const f of D.files[p.id][k]) { await api.kvSet('pjf:' + f.id, null); bury(f.id); } D.files[p.id][k] = []; }
     mirrored = new Set(); await api.kvSet('pj:mir', []); await api.kvSet('pj:wipe3', 1); await api.kvSet('pj:data', D);
@@ -235,6 +240,7 @@ function classify(folder, name) {
   if (/\.(xlsx|xls)$/.test(n)) return 'boq';
   return 'in';
 }
+const AUTO_IMPORT = false; /* الملفات اللي ترفعها بإيدك بس */
 let fsBusy = false;
 async function folderSync(quiet) {
   if (!DT || fsBusy) return; fsBusy = true; let imp = 0, bf = 0;
@@ -243,11 +249,13 @@ async function folderSync(quiet) {
     for (const p of D.projects) {
       const F = D.files[p.id]; if (!F) continue;
       for (const sec of SECS) for (const f of F[sec]) if (!mirrored.has(f.id)) { const b = await api.kvGet('pjf:' + f.id); if (b) await mirrorOne(p.id, sec, f.name, f.id, b, f.p, f.fp); }
+      if (!SECS.some(k => F[k].some(f => f.fp == null))) continue;
       const list = await DT.scan(p.id, p.name);
       for (const it of list) {
         let sec = classify(it.sec, it.name); if (!sec) continue;
         const dir = dirOf(ALIAS[(it.sec || '').trim()] ? it.rel.split(/[\\/]+/).slice(1).join('/') : it.rel), fdir = dirOf(it.rel), ALLF = SECS.flatMap(k => F[k].map(x => [k, x])), exs = ALLF.find(([k, x]) => x.name === it.name && (x.fp != null ? x.fp === fdir : x.size === it.size && (x.p || '') === dir)) || ALLF.find(([k, x]) => x.fp == null && x.name === it.name && x.size === it.size), ex = exs && exs[1], exSec = exs && exs[0];
         if (ex && ex.fp == null) { ex.fp = fdir; bf++; }
+        if (!AUTO_IMPORT) continue;
         if (ex && (ex.size === it.size || it.mtime <= ex.t + 3000)) continue;
         if (ex) sec = exSec;
         const buf = await DT.read(p.id, p.name, it.rel); if (!buf) continue;
@@ -328,7 +336,7 @@ function project(pid, sec) {
     DT.folder(pid, p.name).then(f => { const e = root.querySelector('#pjpath'); if (e) e.textContent = f || 'اختار الفولدر الرئيسي الأول (📁 من الشاشة الرئيسية)'; });
     root.querySelector('[data-h=fopen]').onclick = () => DT.open(pid, p.name);
     root.querySelector('[data-h=fpick]').onclick = async () => { const r = await DT.pickFolder(pid, p.name); if (r) { for (const k of SECS) D.files[pid][k].forEach(f => mirrored.delete(f.id)); await folderSync(); project(pid); } };
-    root.querySelector('[data-h=fscan]').onclick = async () => { await folderSync(); project(pid); api.toast('تم فحص الفولدر'); };
+    root.querySelector('[data-h=fscan]').onclick = async () => { await folderSync(); project(pid); api.toast('الاستيراد التلقائي موقوف — ارفع ملفاتك بإيدك'); };
   }
   root.querySelector('[data-h=ren]').onclick = async () => { const r = await modal(`<label>اسم المشروع</label><input name="n" type="text" value="${esc(p.name)}"><button class="g" data-ok>حفظ</button><button data-x="">إلغاء</button>`); if (r && r.n.trim()) { p.name = r.n.trim(); p.t = Date.now(); await save(); project(pid); } };
   root.querySelector('[data-h=del]').onclick = async () => { if (confirm('حذف المشروع «' + p.name + '» وكل ملفاته؟')) { for (const k of SECS) for (const f of D.files[pid][k]) api.kvSet('pjf:' + f.id, null); bury(pid); for (const k of SECS) D.files[pid][k].forEach(f => bury(f.id)); D.projects = D.projects.filter(x => x.id !== pid); delete D.files[pid]; await save(); home(); } };
@@ -643,7 +651,7 @@ export async function initProj(a) {
   api = a; css(); await load(); a.S.nstyle = D.cfg.style;
   root = document.createElement('div'); root.id = 'pj'; root.hidden = true; document.body.appendChild(root);
   RS = initRepoSync({ D, secs: SECS, save, kvGet: k => api.kvGet(k), kvSet: (k, v) => api.kvSet(k, v), toast: m => api.toast(m), rerender: () => { if (!root.hidden) cur.pid ? project(cur.pid) : home(); }, after: () => folderSync(true) });
-  if (DT) { addEventListener('focus', () => folderSync(true)); setInterval(() => folderSync(true), 6000); document.addEventListener('visibilitychange', () => { if (!document.hidden) folderSync(true); }); setTimeout(async () => { if (!(await DT.getRoot())) { const r = await modal(`<h3 style="margin:0 0 8px">📁 فولدر مشاريعك الأصلية</h3><div class="sm">${window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() ? 'اختار الفولدر اللي جواه فولدرات المشاريع اللي رفعتها (أو فولدر مشروع واحد). البرنامج هيتابع فولدرات المشاريع المرفوعة بس، وأي ملف جديد جواها يظهر لوحده في ثواني، وبنفس ترتيب اللابتوب. باقي الملفات على الجوال ما بيلمسهاش.' : 'اختار فولدر (مثلاً على D: مش C:). هيتعمل جواه فولدر لكل مشروع، وأي ملف تضيفه أو تعدّله في البرنامج بيتكتب فيه تلقائي، وأي ملف تحطه في الفولدر بيظهر في البرنامج.'}</div><button class="g" data-x="pick">اختيار الفولدر</button><button data-x="">بعدين</button>`); if (r === 'pick') await pickRootFlow(); } else folderSync(true); }, 1200); }
+  if (DT) { addEventListener('focus', () => folderSync(true)); setInterval(() => folderSync(true), 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) folderSync(true); }); setTimeout(async () => { if (!(await DT.getRoot())) { const r = await modal(`<h3 style="margin:0 0 8px">📁 فولدر مشاريعك الأصلية</h3><div class="sm">${window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() ? 'اختار الفولدر اللي جواه فولدرات المشاريع اللي رفعتها (أو فولدر مشروع واحد). البرنامج هيتابع فولدرات المشاريع المرفوعة بس، وأي ملف جديد جواها يظهر لوحده في ثواني، وبنفس ترتيب اللابتوب. باقي الملفات على الجوال ما بيلمسهاش.' : 'اختار فولدر (مثلاً على D: مش C:). هيتعمل جواه فولدر لكل مشروع، وأي ملف تضيفه أو تعدّله في البرنامج بيتكتب فيه تلقائي، وأي ملف تحطه في الفولدر بيظهر في البرنامج.'}</div><button class="g" data-x="pick">اختيار الفولدر</button><button data-x="">بعدين</button>`); if (r === 'pick') await pickRootFlow(); } else folderSync(true); }, 1200); }
   if (hasLink()) setTimeout(() => RS.run(false), 2500);
   return { open: () => { root.hidden = false; cur.pid ? project(cur.pid) : home(); }, addOutput, pickStamp };
 }
