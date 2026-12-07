@@ -4,6 +4,7 @@ import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { hifzOpen } from './hifz.js';
+import { TJ, rulesOf, lineRules, pageRules } from './tajweed.js';
 import { Browser } from '@capacitor/browser';
 import DATA0 from './data.json';
 import { CITIES, times as ptimes } from './prayer.js';
@@ -549,6 +550,7 @@ ${A.i.map((x, i) => { const n = m[i] || 0, fin = n >= x.c; return `<div class="a
 async function loadQ() {
   if (window.MUSHAF) return;
   await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'mushaf.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
+  await new Promise(ok => { const sc = document.createElement('script'); sc.src = 'gharib.js'; sc.onload = ok; sc.onerror = ok; document.head.appendChild(sc); });
 }
 const mqFonts = {};
 let mqBs = 0;
@@ -559,16 +561,27 @@ function mqFont(n) {
   return nm;
 }
 function mqSurahOf(pg) { const L = window.MUSHAF.p[pg - 1][1]; let sa = null; for (const l of L) if (l[0] === 'h') sa = l[2]; if (sa) return sa; let best = 1; window.MUSHAF.s.forEach((x, i) => { if (x[1] <= pg) best = i + 1; }); return best; }
+function mqChips(pg, l) {
+  const r = lineRules(l[1]), ks = Object.keys(r); if (!ks.length) return '';
+  return `<button class="mt" data-mt="${pg}:${window.MUSHAF.p[pg - 1][1].indexOf(l)}">${ks.slice(0, 5).map(k => `<i style="background:${TJ[k].c}"></i>`).join('')}</button>`;
+}
+function mqPanel(pg, ln) {
+  const M = window.MUSHAF, L = ln != null ? M.p[pg - 1][1][ln] : null, R = L ? lineRules(L[1]) : pageRules(M, pg), G = (window.GHARIB && window.GHARIB[pg]) || [];
+  const rules = Object.keys(R).map(k => `<div class="mpr"><b style="color:${TJ[k].c}">● ${TJ[k].n}</b> <small>×${AR9(R[k].length)}</small><div>${TJ[k].d}</div><div class="mpx">${[...new Set(R[k].map(x => x.replace(/\s/g, '')))].slice(0, 5).join(' • ')}</div></div>`).join('') || '<div class="sm">مفيش أحكام ملوّنة هنا.</div>';
+  const ov = document.createElement('div'); ov.id = 'mpn';
+  ov.innerHTML = `<div class="mpb"><div class="hzh"><b>${L ? 'أحكام السطر ' + AR9(ln + 1) : 'أحكام الصفحة'} • ص ${AR9(pg)}</b><button id="mpx">✕</button></div>${rules}${L ? '' : `<div class="sm" style="margin:10px 0 4px">📚 فهرس معاني الكلمات الصعبة (${AR9(G.length)})</div>${G.map(g => `<div class="mgr"><b>${g[0]}</b>: ${g[1]}</div>`).join('') || '<div class="sm">لا توجد كلمات غريبة في هذه الصفحة.</div>'}<div class="sm" style="margin-top:6px">المصدر: «الميسر في الغريب» — مجمع الملك فهد/المركز الإسلامي، مفتوح المصدر.</div>`}</div>`;
+  document.body.appendChild(ov); ov.onclick = e => { if (e.target === ov || e.target.id === 'mpx') ov.remove(); };
+}
 function mqPageHtml(pg) {
   mqBase(); const D = window.MUSHAF.p[pg - 1], f = 'AmiriQ';
-  return `<div class="mqp" data-pg="${pg}">` + D[1].map(l => l[0] === 'h' ? `<div class="mql mqh" style="font-family:QCF4_QBSML">${l[1]}</div>` : l[0] === 'b' ? `<div class="mql mqb" style="font-family:QCF4_Hafs_01">${l[1]}</div>` : `<div class="mql mqw${l[2] ? ' sh' : ''}" style="font-family:${f}">${l[1].map(c => `<span>${c}</span>`).join('')}</div>`).join('') + '</div>';
+  return `<div class="mqp" data-pg="${pg}">` + D[1].map(l => l[0] === 'h' ? `<div class="mql mqh" style="font-family:QCF4_QBSML">${l[1]}</div>` : l[0] === 'b' ? `<div class="mql mqb" style="font-family:QCF4_Hafs_01">${l[1]}</div>` : `<div class="mql mqw${l[2] ? ' sh' : ''}" style="font-family:${f}">${mqChips(pg, l)}${l[1].map(c => `<span>${c}</span>`).join('')}</div>`).join('') + '</div>';
 }
 async function mqFit() {
   const el = document.querySelector('.mqp'); if (!el) return;
   const pg = +el.dataset.pg, D = window.MUSHAF.p[pg - 1];
   try { await Promise.all([document.fonts.load('40px AmiriQ'), document.fonts.load('40px QCF4_Hafs_01'), document.fonts.load('40px QCF4_QBSML')]); } catch (e) { }
   if (!document.contains(el)) return;
-  const W = el.clientWidth - 8; el.style.fontSize = '40px';
+  const W = el.clientWidth - 8 - 30; el.style.fontSize = '40px';
   let mx = 1, hd = 1; el.querySelectorAll('.mqw:not(.sh)').forEach(l => { l.style.cssText += ';width:max-content;gap:.22em'; mx = Math.max(mx, l.getBoundingClientRect().width); l.style.width = ''; });
   const h = el.querySelector('.mqh'); if (h) { h.style.width = 'max-content'; hd = h.getBoundingClientRect().width; h.style.width = ''; }
   const fs = Math.max(12, Math.min(40 * W / mx, 44)); el.style.fontSize = fs + 'px';
@@ -587,6 +600,7 @@ ${(S.set.hifz || []).length ? `<div class="sm" style="margin:8px 2px">🎙 آخ�
   const pg = qs;
   return `<div class="qh"><button data-qs="-1">‹ الفهرس</button><b>سورة ${M.s[mqSurahOf(pg) - 1][0]}</b><small>جزء ${AR9(Math.min(30, pg < 22 ? 1 : Math.floor((pg - 2) / 20) + 1))}</small></div>
 <div class="mnav"><button data-qp="${Math.min(604, pg + 1)}" ${pg >= 604 ? 'disabled' : ''}>‹ التالية</button><span>صفحة <input id="qj" type="number" min="1" max="604" value="${pg}" inputmode="numeric"> / ٦٠٤</span><button data-qp="${Math.max(1, pg - 1)}" ${pg <= 1 ? 'disabled' : ''}>السابقة ›</button></div>
+<div class="mnav"><button data-mpn="${pg}">📚 أحكام التجويد + معاني الكلمات لهذه الصفحة</button></div>
 <div class="mpaper" id="mpaper">${mqPageHtml(pg)}</div>
 <button class="big" data-hifz="${pg}" style="margin:8px 0">🎙 دقّق حفظي لهذه الصفحة</button>
 <div class="mnav"><button data-qp="${Math.min(604, pg + 1)}" ${pg >= 604 ? 'disabled' : ''}>‹ التالية</button><button data-qsave="${pg}">${S.set.qpg === pg ? '🔖 موضع قراءتي' : '🔖 احفظ موضعي هنا'}</button><button data-qp="${Math.max(1, pg - 1)}" ${pg <= 1 ? 'disabled' : ''}>السابقة ›</button></div>
@@ -605,6 +619,8 @@ function adkTap(i) {
 document.addEventListener('click', e => {
   const t = e.target.closest('button,[data-ak],#dhk'); if (!t) return;
   if (t.id === 'dhk') { dkn++; const n = $('#dkn'); if (n) n.textContent = dkn; return; }
+  if (t.dataset.mpn) { mqPanel(+t.dataset.mpn); return; }
+  if (t.dataset.mt) { const [a, b] = t.dataset.mt.split(':'); mqPanel(+a, +b); return; }
   if (t.dataset.hifz) { hifzOpen({ pg: +t.dataset.hifz, MUSHAF: window.MUSHAF, S, save, toast, after: render }); return; }
   if (t.dataset.dknext) { e.stopPropagation(); dkShow(1); dkRestart(); return; }
   if (t.dataset.dkprev) { e.stopPropagation(); dkShow(-1); dkRestart(); return; }

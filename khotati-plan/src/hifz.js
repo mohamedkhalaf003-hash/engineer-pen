@@ -1,6 +1,7 @@
 /* تدقيق الحفظ: تسميع صوتي مباشر → مقارنة بنص صفحة المصحف → عدد الأخطاء */
 import { SpeechRecognition as SR } from '@capacitor-community/speech-recognition';
 import { Capacitor } from '@capacitor/core';
+import { TJ, rulesOf } from './tajweed.js';
 const AR9 = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
 const norm = w => w.replace(/<[^>]+>/g, '').replace(/[ؐ-ًؚ-ٰٟۖ-ۭـࣰ-ࣿ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/[^ء-ي]/g, '');
 function lev(a, b) { const m = a.length, n = b.length, d = Array.from({ length: m + 1 }, (_, i) => [i]); for (let j = 1; j <= n; j++) d[0][j] = j; for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[m][n]; }
@@ -46,6 +47,7 @@ export function hifzOpen({ pg, MUSHAF, S, save, toast, after }) {
     const r = res, hist = (S.set.hifz = S.set.hifz || []);
     return `<div class="hzres"><div class="hzs"><div><b>${AR9(r.err)}</b><span>مجموع الأخطاء</span></div><div><b>${AR9(r.acc)}٪</b><span>الدقة</span></div><div><b>${AR9(r.miss)}</b><span>نسيتها</span></div><div><b>${AR9(r.bad)}</b><span>غيّرتها</span></div><div><b>${AR9(r.extra)}</b><span>زيادة</span></div></div>
     <div class="hzw">${ws.map((w, i) => `<span class="w-${r.st[i]}">${w.replace(/<[^>]+>/g, '')}</span>`).join(' ')}</div>
+    ${r.st.some(x => x !== 'ok') ? `<div class="sm" style="margin-top:8px"><b>📋 كلمات تراجعها (${AR9(r.err)} خطأ):</b></div>${r.st.map((x, i) => { if (x === 'ok') return ''; const rs = [...new Set(rulesOf(ws[i]).map(q => TJ[q.k].n))]; const w = ws[i].replace(/<[^>]+>/g, ''); return `<div class="mgr"><b>${w}</b> — ${x === 'bad' ? 'قلت «' + r.hv[i] + '» بدلها' : 'نسيتها / ما اتسمعتش'}${rs.length ? `<span class="tjn">حكم فيها: ${rs.join('، ')} — راجعه في 📚 الصفحة</span>` : ''}</div>`; }).join('')}` : ''}
     <div class="sm"><span class="w-ok">أخضر</span> صح • <span class="w-bad">أحمر</span> غلط (قلت غيرها) • <span class="w-miss">برتقالي</span> نسيتها</div>
     ${r.st.some(x => x === 'bad') ? `<div class="sm">قلت بدل: ${r.st.map((x, i) => x === 'bad' ? `«${ws[i].replace(/<[^>]+>/g, '')}» ← «${r.hv[i]}»` : '').filter(Boolean).slice(0, 12).join(' • ')}</div>` : ''}
     <button class="big" id="hzl" ${S.set.hzSaved === r.t ? 'disabled' : ''}>💾 سجّل النتيجة عندي</button></div>`;
