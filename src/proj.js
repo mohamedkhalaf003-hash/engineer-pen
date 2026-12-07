@@ -56,13 +56,18 @@ const D = { projects: [], files: {}, stamps: [], gone: {}, cfg: { key: '', model
 const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
 const GROUPS = [['lighting', 'إنارة شوارع وشبكات جهد متوسط'], ['buildings', 'مشاريع مباني كهرباء'], ['private', 'مشاريع خاصة كهرباء وميكانيكا']];
 const SEED = { lighting: ['بنيان نجد', 'الصندوق', 'موان', 'اشبيلية', 'تلال الوصيل'], buildings: ['مدن'], private: ['مستودع السلى', 'فيلا عوض', 'مسجد حريملاء', 'فيلا الكنانى'] };
+const LAP = !(typeof window !== 'undefined' && window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); /* لابتوب بس */
+const GS = LAP ? [['all', 'مشاريعي']] : GROUPS;
+let noMir = false;
 const save = skip => { const r = api.kvSet('pj:data', D); if (!skip && RS) RS.soon(); return r; };
 const bury = id => { D.gone[id] = Date.now(); };
 async function load() {
   const d = await api.kvGet('pj:data');
   if (d && d.projects) Object.assign(D, d, { cfg: Object.assign({}, D.cfg, d.cfg) });
-  else { GROUPS.forEach(([g]) => SEED[g].forEach((n, i) => D.projects.push({ id: 's_' + g + i, name: n, group: g }))); await save(); }
+  else if (!LAP) { GROUPS.forEach(([g]) => SEED[g].forEach((n, i) => D.projects.push({ id: 's_' + g + i, name: n, group: g }))); await save(); }
   D.gone = D.gone || {}; D.projects.forEach(p => { const F = D.files[p.id] = D.files[p.id] || {}; SECS.forEach(k => { F[k] = F[k] || []; }); });
+  /* لابتوب: ابدأ فاضي — شيل أسماء المشاريع الفاضية والمجموعات الجاهزة */
+  if (LAP && !(await api.kvGet('pj:blank5'))) { D.projects = D.projects.filter(p => SECS.some(k => D.files[p.id][k].length)); D.projects.forEach(p => { p.group = 'all'; }); await api.kvSet('pj:blank5', 1); await save(true); }
   mirrored = new Set((await api.kvGet('pj:mir')) || []);
   /* تحديث لمرة واحدة (مراجعة مشاريع بس): مسح كل الملفات المرفوعة وإبقاء أسماء المشاريع */
   /* تنظيف لمرة واحدة: شيل كل الملفات اللي دخلت بالفحص التلقائي (من البرنامج بس، الملفات على الجهاز زي ما هي) */
@@ -221,7 +226,7 @@ function modal(html) {
 const SECN = { ref: 'مراجع', in: 'مدخلات', out: 'مخرجات', ipc: 'مستخلصات', boq: 'جداول كميات', drw: 'مخططات', mat: 'مواد', rep: 'تقارير' };
 const pname = pid => (D.projects.find(x => x.id === pid) || {}).name || pid;
 async function mirrorOne(pid, sec, name, id, buf, sub, fp) {
-  if (!DT) return;
+  if (!DT) return; if (noMir) { mirrored.add(id); return; }
   try { if (fp != null) await DT.write(pid, pname(pid), '', name, buf, fp); else await DT.write(pid, pname(pid), SEC_K(sec), name, buf, sub); mirrored.add(id); api.kvSet('pj:mir', [...mirrored]); } catch (e) { }
 }
 const SEC_K = sec => SECN[sec];
@@ -306,10 +311,45 @@ const joinP = (...a) => a.filter(Boolean).join('/');
 const upSec = (dir, name) => { for (const g of String(dir || '').split('/')) if (ALIAS[g.trim()]) return ALIAS[g.trim()]; return classify('', name); };
 const SEC = { ref: '📚 المراجع والعقد', in: '📥 المدخلات', out: '📤 المخرجات', ipc: '💰 المستخلصات', boq: '📊 جداول الكميات', drw: '📐 المخططات', mat: '🧱 المواد', rep: '📝 التقارير' };
 const SEC_HELP = { fd: 'كل ملفات المشروع بنفس فولدراتها زي الكمبيوتر — ادخل الفولدر وطلّع من فوق.', ref: 'العقد والمواصفات والمخططات المعتمدة والكود — الذكاء بيراجع وبيكتب التقارير على أساسها.', in: 'تقارير ومخططات المقاول اللي عاوز تراجعها.', out: 'الملفات المراجَعة والمعدّلة (بتتحفظ هنا تلقائي).', ipc: 'المستخلصات الشهرية والنهائية (PDF أو Excel).', boq: 'جداول الكميات (BOQ) — PDF أو Excel.', drw: 'المخططات: PDF أو AutoCAD. الأفضل DXF لأن البرنامج يقدر يقراه ويستخرج منه الطبقات والبلوكات والنصوص والأطوال (DWG بيتخزن بس ومش مقروء، صدّره DXF).', mat: 'طلبات اعتماد المواد (Material Submittals) ومواصفاتها وكتالوجاتها — اضغط 🤖 راجع علشان يتراجع على المواصفات والكميات والمخططات.', rep: 'التقارير اللي بيولّدها البرنامج، وأي تقرير تحط فيه بنفسك.' };
+const JUNKF = f => /^(~\$|\.|thumbs\.db$|desktop\.ini$)/i.test(f.name) || /\.(tmp|bak|lnk|crdownload)$/i.test(f.name);
+function addBox() { return `<div id="pjdz" style="border:2px dashed #0b8f78;border-radius:16px;padding:16px;margin:0 0 14px;text-align:center;background:#f0faf7;color:#0b4a3f"><div style="font-size:18px;font-weight:800">⬇ اسحب فولدر المشروع هنا</div><div class="sm" style="margin:4px 0 10px">كل فولدر تسحبه يبقى مشروع بنفس اسمه وبنفس ترتيب فولدراته. تقدر تسحب كذا فولدر مرة واحدة.</div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="g" data-ad="one">📁 مشروع من فولدر</button><button class="b" data-ad="many">📂 كذا مشروع (فولدر فيه مشاريع)</button><button data-ad="empty">➕ مشروع فاضي</button></div><input type="file" id="pjad" webkitdirectory multiple hidden></div>`; }
+async function importList(list) {
+  list = list.filter(x => !JUNKF(x.f) && x.f.size && x.f.size <= 400 * 1048576); if (!list.length) return api.toast('مفيش ملفات تتضاف');
+  noMir = true; let n = 0, made = 0; const seen = {};
+  try {
+    for (const x of list) {
+      const parts = x.rel.split('/').filter(Boolean), pn = parts[0], dd = parts.slice(1, -1).join('/');
+      let pr = D.projects.find(q => q.name === pn); if (!pr) { pr = { id: uid(), name: pn, group: 'all', t: Date.now() }; D.projects.push(pr); D.files[pr.id] = Object.fromEntries(SECS.map(k => [k, []])); made++; }
+      if (SECS.some(k => D.files[pr.id][k].some(e => e.name === x.f.name && (e.fp || '') === dd && e.size === x.f.size))) continue;
+      await addFile(pr.id, upSec(dd, x.f.name), x.f, '', dd); n++;
+      if (n % 5 === 0) api.toast('جارٍ الإضافة… ' + n + '/' + list.length);
+    }
+    await save();
+  } finally { noMir = false; }
+  home(); api.toast('✔ اتضاف ' + n + ' ملف' + (made ? ' في ' + made + ' مشروع جديد' : ''));
+}
+async function walkEntry(en, prefix, out) {
+  if (en.isFile) { const f = await new Promise((r, j) => en.file(r, j)); out.push({ f, rel: prefix + en.name }); }
+  else if (en.isDirectory) { const rd = en.createReader(), all = []; for (;;) { const b = await new Promise((r, j) => rd.readEntries(r, j)); if (!b.length) break; all.push(...b); } for (const c of all) await walkEntry(c, prefix + en.name + '/', out); }
+}
+function bindAdd() {
+  const z = root.querySelector('#pjdz'), pad = root.querySelector('#pjad'); if (!z) return; let mode = 'one';
+  root.querySelector('[data-ad=one]').onclick = () => { mode = 'one'; pad.click(); };
+  root.querySelector('[data-ad=many]').onclick = () => { mode = 'many'; pad.click(); };
+  root.querySelector('[data-ad=empty]').onclick = async () => { const r = await modal('<label>اسم المشروع</label><input name="n" type="text"><button class="g" data-ok>إضافة</button><button data-x="">إلغاء</button>'); if (r && r.n && r.n.trim()) { const p = { id: uid(), name: r.n.trim(), group: 'all', t: Date.now() }; D.projects.push(p); D.files[p.id] = Object.fromEntries(SECS.map(k => [k, []])); await save(); home(); } };
+  pad.onchange = async () => { const fl = [...pad.files]; pad.value = ''; if (!fl.length) return; await importList(fl.map(f => { const rp = (f.webkitRelativePath || f.name).split('/'); return { f, rel: mode === 'many' ? (rp.length > 2 ? rp.slice(1).join('/') : 'ملفات جديدة/' + rp[rp.length - 1]) : rp.join('/') }; })); };
+  z.ondragover = e => { e.preventDefault(); z.style.background = '#d8f3ea'; }; z.ondragleave = () => { z.style.background = '#f0faf7'; };
+  z.ondrop = async e => {
+    e.preventDefault(); z.style.background = '#f0faf7'; const ens = [...(e.dataTransfer.items || [])].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+    if (!ens.length) return; api.toast('جارٍ قراءة الفولدرات…'); const out = [];
+    for (const en of ens) await walkEntry(en, en.isFile ? 'ملفات جديدة/' : '', out);
+    await importList(out);
+  };
+}
 function home() {
   cur.pid = null;
-  root.innerHTML = `<div class="hd"><h2>${REVIEW ? 'مراجعة المشاريع' : '🗂 مراجعة المشاريع'}</h2><button data-h="sync" title="مزامنة">🔄</button>${DT ? '<button data-h="rootf" title="الفولدر الرئيسي">📁</button>' : ''}<button data-h="co">🏢 الشركات</button><button data-h="stamps">🖋 أختام</button><button data-h="cfg">⚙</button>${REVIEW ? '<button class="b" data-h="x">📄 المحرر</button>' : '<button class="r" data-h="x">✕</button>'}</div>${dhikrBox()}${REVIEW ? `<div class="hero"><div><b>${D.projects.length}</b><span>مشروع</span></div><div><b>${D.projects.reduce((a, p) => a + SECS.reduce((x, k) => x + D.files[p.id][k].length, 0), 0)}</b><span>ملف</span></div></div>` : ''}<div class="bd">${!hasLink() ? '<div class="rw" style="background:#fff7e0;border-color:#f0c040;color:#5b4300"><span>⚠ الجهاز مش مربوط — اربطه علشان المشاريع تظهر على الجوال واللابتوب</span><button class="g" data-h="cfg">اربط</button></div>' : ''}${GROUPS.map(([g, n]) => `<h3 class="g-${g}">${n}</h3><div class="gr g-${g}">${D.projects.filter(p => p.group === g).map(p => `<div class="pt"><button data-p="${p.id}">${REVIEW ? `<b class="bg">${esc([...p.name][0] || '•')}</b><span class="nm">${esc(p.name)}<small>${SECS.reduce((a, k) => a + D.files[p.id][k].length, 0)} ملف</small></span>` : esc(p.name)}</button>${DT ? `<i class="pf" data-pf="${p.id}" title="اختيار فولدر المشروع">📁</i>` : ''}</div>`).join('')}<button class="g" data-add="${g}">＋ مشروع</button></div>`).join('')}</div>`;
-  dhikrBind(root);
+  root.innerHTML = `<div class="hd"><h2>${REVIEW ? 'مراجعة المشاريع' : '🗂 مراجعة المشاريع'}</h2><button data-h="sync" title="مزامنة">🔄</button>${DT ? '<button data-h="rootf" title="الفولدر الرئيسي">📁</button>' : ''}<button data-h="co">🏢 الشركات</button><button data-h="stamps">🖋 أختام</button><button data-h="cfg">⚙</button>${REVIEW ? '<button class="b" data-h="x">📄 المحرر</button>' : '<button class="r" data-h="x">✕</button>'}</div>${dhikrBox()}${REVIEW ? `<div class="hero"><div><b>${D.projects.length}</b><span>مشروع</span></div><div><b>${D.projects.reduce((a, p) => a + SECS.reduce((x, k) => x + D.files[p.id][k].length, 0), 0)}</b><span>ملف</span></div></div>` : ''}<div class="bd">${LAP ? addBox() : ''}${!hasLink() ? '<div class="rw" style="background:#fff7e0;border-color:#f0c040;color:#5b4300"><span>⚠ الجهاز مش مربوط — اربطه علشان المشاريع تظهر على الجوال واللابتوب</span><button class="g" data-h="cfg">اربط</button></div>' : ''}${GS.map(([g, n]) => `<h3 class="g-${g}">${n}</h3><div class="gr g-${g}">${D.projects.filter(p => LAP || p.group === g).map(p => `<div class="pt"><button data-p="${p.id}">${REVIEW ? `<b class="bg">${esc([...p.name][0] || '•')}</b><span class="nm">${esc(p.name)}<small>${SECS.reduce((a, k) => a + D.files[p.id][k].length, 0)} ملف</small></span>` : esc(p.name)}</button>${DT ? `<i class="pf" data-pf="${p.id}" title="اختيار فولدر المشروع">📁</i>` : ''}</div>`).join('')}<button class="g" data-add="${g}">＋ مشروع</button></div>`).join('')}</div>`;
+  dhikrBind(root); if (LAP) bindAdd();
   root.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { cur.sec = 'fd'; cur.fdir = null; project(b.dataset.p); });
   root.querySelectorAll('[data-pf]').forEach(b => { DT.folder(b.dataset.pf, pname(b.dataset.pf)).then(f => { if (f) b.classList.add('on'); }); b.onclick = async e => { e.stopPropagation(); const pid = b.dataset.pf, r = await DT.pickFolder(pid, pname(pid)); if (r) { SECS.forEach(k => D.files[pid][k].forEach(f => mirrored.delete(f.id))); await folderSync(); api.toast('📁 اتربط: ' + r); home(); } }; });
   root.querySelectorAll('[data-add]').forEach(b => b.onclick = async () => { const r = await modal(`<label>اسم المشروع</label><input name="n" type="text"><button class="g" data-ok>إضافة</button><button data-x="">إلغاء</button>`); if (r && r.n.trim()) { const p = { id: uid(), name: r.n.trim(), group: b.dataset.add, t: Date.now() }; D.projects.push(p); D.files[p.id] = Object.fromEntries(SECS.map(k => [k, []])); await save(); home(); } });
