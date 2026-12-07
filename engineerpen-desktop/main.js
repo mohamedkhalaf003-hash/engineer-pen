@@ -20,20 +20,38 @@ function serve(port) {
   });
 }
 
-/* ---- ميرور الموبايل: سيرفر استقبال على الشبكة المحلية ---- */
+/* ---- مزامنة الموبايل ↔ اللابتوب: سيرفر على الشبكة المحلية ---- */
 const os = require('os'), { ipcMain: IPC } = require('electron');
-const MPORT = 47840; let mseq = 0; const mwait = {};
+const MPORT = 47840; let mseq = 0; const mwait = {}, okDev = new Set(), lastPoll = {}, outbox = {}; let wasN = 0;
 IPC.on('mir:rep', (e, id, r) => { if (mwait[id]) { mwait[id](r); delete mwait[id]; } });
+IPC.on('mir:out', (e, m) => { for (const d of okDev) { if (Date.now() - (lastPoll[d] || 0) > 40000) continue; const o = outbox[d] || (outbox[d] = { q: [], w: null }); if (o.q.length < 3000) o.q.push(m); if (o.w) { o.w(); o.w = null; } } });
 IPC.handle('mir:info', () => { const o = []; const n = os.networkInterfaces(); for (const k in n) for (const a of n[k]) if (a.family === 'IPv4' && !a.internal) o.push(a.address); return o; });
+setInterval(() => { const n = [...okDev].filter(d => Date.now() - (lastPoll[d] || 0) < 40000).length; if (n !== wasN) { wasN = n; if (win && !win.isDestroyed()) win.webContents.send('mir:peer', n); } }, 2000);
 function mirAsk(m) { return new Promise(res => { if (!win || win.isDestroyed()) return res({ ok: false }); const id = ++mseq; mwait[id] = res; setTimeout(() => { if (mwait[id]) { delete mwait[id]; res({ ok: true }); } }, 90000); win.webContents.send('mir:msg', id, m); }); }
 function mirServe() {
   const srv = http.createServer((q, r) => {
     const H = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS' };
     if (q.method === 'OPTIONS') { r.writeHead(204, H); return r.end(); }
     if (q.url.startsWith('/ping')) { r.writeHead(200, H); return r.end(JSON.stringify({ app: 'ep', name: os.hostname() })); }
+    if (q.url.startsWith('/poll')) {
+      const dv = decodeURIComponent((/dev=([^&]*)/.exec(q.url) || [])[1] || '');
+      if (!okDev.has(dv)) { r.writeHead(200, H); return r.end(JSON.stringify({ rehi: true })); }
+      lastPoll[dv] = Date.now(); const o = outbox[dv] || (outbox[dv] = { q: [], w: null });
+      const flush = () => { if (r.writableEnded) return; lastPoll[dv] = Date.now(); const msgs = o.q.splice(0, 8); r.writeHead(200, H); r.end(JSON.stringify({ msgs })); };
+      if (o.q.length) return flush();
+      let done = false; const fin = () => { if (done) return; done = true; clearTimeout(t); o.w = null; flush(); };
+      const t = setTimeout(fin, 20000); o.w = fin; q.on('close', () => { done = true; clearTimeout(t); o.w = null; }); return;
+    }
     if (q.method === 'POST' && q.url.startsWith('/m')) {
       const b = []; let n = 0; q.on('data', c => { n += c.length; if (n > 8e6) q.destroy(); else b.push(c); });
-      q.on('end', async () => { try { const out = await mirAsk(JSON.parse(Buffer.concat(b).toString('utf8'))); r.writeHead(200, H); r.end(JSON.stringify(out || { ok: true })); } catch (e) { r.writeHead(400, H); r.end('{}'); } });
+      q.on('end', async () => {
+        try {
+          const m = JSON.parse(Buffer.concat(b).toString('utf8')); const out = await mirAsk(m);
+          if (m.t === 'hi' && out && out.ok) { okDev.add(m.dev); lastPoll[m.dev] = Date.now(); }
+          if (m.dev) lastPoll[m.dev] = Date.now();
+          r.writeHead(200, H); r.end(JSON.stringify(out || { ok: true }));
+        } catch (e) { r.writeHead(400, H); r.end('{}'); }
+      });
       return;
     }
     r.writeHead(404, H); r.end('{}');

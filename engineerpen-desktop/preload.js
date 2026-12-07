@@ -10,6 +10,8 @@
   const { contextBridge: __c2, ipcRenderer: __r2 } = require('electron');
   __c2.exposeInMainWorld('epMirror', {
     on: cb => __r2.on('mir:msg', async (e, id, m) => { let r; try { r = await cb(m); } catch (x) { r = { ok: true }; } __r2.send('mir:rep', id, r); }),
+    send: m => __r2.send('mir:out', m),
+    peers: cb => __r2.on('mir:peer', (e, n) => cb(n)),
     info: () => __r2.invoke('mir:info')
   });
 }

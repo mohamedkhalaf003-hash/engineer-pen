@@ -1,80 +1,158 @@
-/* ميرور الموبايل ← اللابتوب: الموبايل يرسل الـPDF والخطوط لحظياً، واللابتوب يعرضها */
+/* مزامنة الموبايل ↔ اللابتوب تلقائياً: أي PDF يتفتح أو يتخطط على واحد يظهر ويتحفظ على التاني */
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 
 const PORT = 47840;
-const PREFIXES = ['192.168.0', '192.168.1', '192.168.43', '192.168.42', '192.168.137', '192.168.2', '192.168.8', '192.168.100', '172.20.10', '10.0.0', '10.0.1', '192.168.4', '192.168.3'];
+const PREFIXES = ['192.168.0', '192.168.1', '192.168.43', '192.168.42', '192.168.44', '192.168.137', '192.168.2', '192.168.8', '192.168.100', '172.20.10', '10.0.0', '10.0.1', '192.168.4', '192.168.3'];
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
 const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
 const unb64 = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const off = { on: false, available: false, hook() { } };
 
 export function initMirror(X) {
-  const { S, toast, openBytes, redrawInk, drawStroke, setZoom } = X;
+  const { S, toast, openBytes, redrawInk, drawStroke, autosave, savePane, REVIEW } = X;
   const desk = typeof window !== 'undefined' && window.epMirror;
   const phone = Capacitor.isNativePlatform();
-  if (!desk && !phone) return { on: false, hook() { }, available: false };
+  if (REVIEW || (!desk && !phone)) return off;
 
-  /* ============ اللابتوب: استقبال وعرض ============ */
-  if (desk) {
-    const ok = () => { try { return JSON.parse(lsGet('ep:mirok') || '[]'); } catch (e) { return []; } };
-    const parts = {}, panes = {}; let live = null;
-    const paneOf = pid => panes[pid] && S.panes.includes(panes[pid]) ? panes[pid] : null;
-    const handle = async m => {
-      if (m.t === 'hi') {
-        if (!ok().includes(m.dev)) {
-          if (!confirm('الموبايل «' + (m.name || 'جهاز') + '» عاوز يعرض شغله على الشاشة دي (ميرور). تسمح؟')) return { ok: false, deny: true };
-          lsSet('ep:mirok', JSON.stringify([...ok(), m.dev]));
-        }
-        toast('📱 الموبايل اتوصّل — افتح PDF عليه وهيظهر هنا'); return { ok: true };
-      }
-      if (!ok().includes(m.dev)) return { ok: false, deny: true };
-      if (m.t === 'open') {
-        const a = parts[m.pid] || (parts[m.pid] = []); a[m.i] = m.d;
-        if (a.filter(Boolean).length === m.n) {
-          delete parts[m.pid]; const u = []; a.forEach(x => u.push(unb64(x)));
-          const len = u.reduce((s, x) => s + x.length, 0), all = new Uint8Array(len); let o = 0; u.forEach(x => { all.set(x, o); o += x.length; });
-          const old = paneOf(m.pid); if (old) old.el.querySelector('[data-p=x]').click();
-          const p = await openBytes(all.buffer, '📱 ' + m.name);
-          if (p) {
-            p.mirror = true; panes[m.pid] = p; try { setZoom(p, 0.62); } catch (e) { } toast('📺 ظهر على الشاشة: ' + m.name);
-            S.panes.filter(q => q !== p && !q.mirror && q.kind === 'draft' && q.pages.every(g => !g.strokes.length)).forEach(q => q.el.querySelector('[data-p=x]').click());
-            const h = document.querySelector('[data-a=hide]'); if (h && document.querySelector('#bar') && getComputedStyle(document.querySelector('#bar')).display !== 'none') h.click();
-          }
-        }
-        return { ok: true };
-      }
-      const p = paneOf(m.pid); if (!p) return { ok: true, need: true };
-      if (m.t === 'pg') { const g = p.pages[m.pi]; if (g) { g.strokes = m.s || []; live = null; if (g.ink) redrawInk(g); } return { ok: true }; }
-      if (m.t === 'lv') {
-        const g = p.pages[m.pi]; if (!g || !g.ink) return { ok: true };
-        if (!live || live.g !== g || m.first) live = { g, s: { t: m.st, c: m.c, w: m.w, p: [] } };
-        const c = g.ink, k = c.getContext('2d'), before = live.s.p.length;
-        live.s.p.push(...m.p);
-        if (before === 0) drawStroke(k, { ...live.s, p: live.s.p.slice(0, 1) }, c.width, c.height);
-        if (live.s.p.length > 1) drawStroke(k, { ...live.s, p: live.s.p.slice(Math.max(0, before - 1)) }, c.width, c.height);
-        return { ok: true };
-      }
-      if (m.t === 'v') {
-        const b = p.body; b.scrollTop = m.y * b.scrollHeight; b.scrollLeft = m.x * b.scrollWidth; S.active = p; return { ok: true };
-      }
-      if (m.t === 'bye') { toast('📱 الموبايل فصل'); return { ok: true }; }
-      return { ok: true };
+  const st = { peer: false, muteOpen: false, muteV: 0, lastLocalV: 0, liveT: 0, liveMeta: null, parts: {}, base: null, q: Promise.resolve(), live: null, force: false };
+  const dev = lsGet('ep:dev') || (() => { const d = Math.random().toString(36).slice(2) + Date.now().toString(36); lsSet('ep:dev', d); return d; })();
+  const pdfPanes = () => S.panes.filter(p => p.kind === 'pdf' && p.bytes);
+  const paneBy = did => S.panes.find(p => p.did === did);
+  const pagesJson = p => p.pages.map(g => JSON.stringify(g.strokes.filter(s => s.t !== 'im')));
+
+  /* ---------- النقل ---------- */
+  let emit;
+  if (desk) emit = m => { if (st.peer) window.epMirror.send(m); };
+  else {
+    st.post = async (m, tmo = 4000) => {
+      const r = await CapacitorHttp.post({ url: st.base + '/m', headers: { 'Content-Type': 'application/json' }, data: { ...m, dev }, connectTimeout: tmo, readTimeout: 70000 });
+      if (r.status !== 200) throw new Error('http ' + r.status);
+      return typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
     };
-    window.epMirror.on(async m => { try { return await handle(m); } catch (e) { return { ok: true }; } });
-    return {
-      on: true, available: true, desk: true, hook() { },
-      async info() { const ips = await window.epMirror.info(); return ips; }
-    };
+    emit = m => { if (!st.peer) return; st.q = st.q.then(() => st.post(m, 6000)).catch(() => { }); };
   }
 
-  /* ============ الموبايل: اكتشاف وإرسال ============ */
-  const dev = lsGet('ep:dev') || (() => { const d = Math.random().toString(36).slice(2) + Date.now().toString(36); lsSet('ep:dev', d); return d; })();
-  const st = { on: false, base: null, q: Promise.resolve(), sent: new Map(), lastV: 0, liveBuf: [], liveT: 0, liveMeta: null, ids: new Map(), n: 0 };
-  const call = async (base, m, tmo = 4000) => {
-    const r = await CapacitorHttp.post({ url: base + '/m', headers: { 'Content-Type': 'application/json' }, data: m, connectTimeout: tmo, readTimeout: 60000 });
-    if (r.status !== 200) throw new Error('http ' + r.status);
-    return typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
+  /* ---------- هوية الملف ---------- */
+  async function didOf(p) {
+    if (p.did) return p.did;
+    try { const h = await crypto.subtle.digest('SHA-1', new Uint8Array(p.bytes)); p.did = [...new Uint8Array(h)].slice(0, 8).map(x => x.toString(16).padStart(2, '0')).join(''); }
+    catch (e) { p.did = 'x' + p.bytes.byteLength + '-' + (p.name || ''); }
+    return p.did;
+  }
+
+  /* ---------- إرسال ---------- */
+  async function offer(p) {
+    if (!st.peer || !p || p.kind !== 'pdf' || !p.bytes) return;
+    const did = await didOf(p); emit({ t: 'offer', did, name: p.name, np: p.pages.length });
+  }
+  function sendPgs(p) {
+    p.sh = true; p.snt = pagesJson(p);
+    p.pages.forEach((g, i) => { const s = g.strokes.filter(x => x.t !== 'im'); if (s.length) emit({ t: 'pg', did: p.did, pi: i, s, mt: g.mt || 0 }); });
+  }
+  function sendFile(p) {
+    const u = new Uint8Array(p.bytes), CH = 240 * 1024, n = Math.max(1, Math.ceil(u.length / CH));
+    for (let i = 0; i < n; i++) emit({ t: 'file', did: p.did, name: p.name, n, i, d: b64(u.subarray(i * CH, (i + 1) * CH)) });
+    sendPgs(p);
+  }
+  function sync() {
+    if (!st.peer) return;
+    S.panes.forEach(p => {
+      if (!p.sh || !p.did || !p.snt) return; const now = pagesJson(p);
+      now.forEach((j, i) => { if (j !== p.snt[i]) { p.snt[i] = j; p.pages[i].mt = Date.now(); emit({ t: 'pg', did: p.did, pi: i, s: JSON.parse(j), mt: p.pages[i].mt }); } });
+    });
+  }
+  function view(p) {
+    if (!st.peer || !p.sh) return; const now = Date.now(); if (now < st.muteV || now - st.lastLocalV < 120) return; st.lastLocalV = now;
+    const b = p.body; emit({ t: 'v', did: p.did, y: b.scrollTop / Math.max(1, b.scrollHeight), x: b.scrollLeft / Math.max(1, b.scrollWidth) });
+  }
+  function live(p, g, s) {
+    if (!st.peer || !p || !p.sh) return;
+    if (!st.liveMeta || st.liveMeta.s !== s) st.liveMeta = { s, sent: 0 };
+    const now = Date.now(); if (now - st.liveT < 70 && s.p.length > 1) return; st.liveT = now;
+    const m = st.liveMeta, pts = s.p.slice(m.sent); if (!pts.length) return; const first = m.sent === 0; m.sent = s.p.length;
+    emit({ t: 'lv', did: p.did, pi: g.i, st: s.t, c: s.c, w: s.w, p: pts, first });
+  }
+
+  /* ---------- استقبال ---------- */
+  const okDevs = () => { try { return JSON.parse(lsGet('ep:mirok') || '[]'); } catch (e) { return []; } };
+  async function handle(m) {
+    if (m.t === 'hi') {
+      if (desk && !okDevs().includes(m.dev)) {
+        if (!confirm('الموبايل «' + (m.name || 'جهاز') + '» عاوز يتوصّل بالبرنامج ده (ميرور وحفظ على الاتنين). تسمح؟')) return { ok: false, deny: true };
+        lsSet('ep:mirok', JSON.stringify([...okDevs(), m.dev]));
+      }
+      return { ok: true };
+    }
+    if (m.t === 'offer') {
+      const p = paneBy(m.did);
+      if (!p) { emit({ t: 'want', did: m.did }); return { ok: true }; }
+      p.sh = true; p.snt = pagesJson(p); emit({ t: 'have', did: m.did }); sendPgs(p); return { ok: true };
+    }
+    if (m.t === 'want') { const p = paneBy(m.did); if (p) sendFile(p); return { ok: true }; }
+    if (m.t === 'have') { const p = paneBy(m.did); if (p) sendPgs(p); return { ok: true }; }
+    if (m.t === 'file') {
+      const a = st.parts[m.did] || (st.parts[m.did] = []); a[m.i] = m.d;
+      if (a.filter(Boolean).length === m.n) {
+        delete st.parts[m.did]; const u = a.map(unb64), len = u.reduce((s, x) => s + x.length, 0), all = new Uint8Array(len); let o = 0; u.forEach(x => { all.set(x, o); o += x.length; });
+        st.muteOpen = true; let p; try { p = await openBytes(all.buffer, m.name); } finally { st.muteOpen = false; }
+        if (p) {
+          p.did = m.did; p.sh = true; p.snt = pagesJson(p); toast('📲 اتفتح من الجهاز التاني: ' + m.name);
+          S.panes.filter(q => q !== p && q.kind === 'draft' && q.pages.every(g => !g.strokes.length)).forEach(q => q.el.querySelector('[data-p=x]').click());
+        }
+      }
+      return { ok: true };
+    }
+    const p = paneBy(m.did); if (!p) return { ok: true };
+    if (m.t === 'pg') {
+      const g = p.pages[m.pi]; if (!g) return { ok: true };
+      const has = g.strokes.some(s => s.t !== 'im');
+      if (!has || (m.mt || 0) > (g.mt || 0)) {
+        g.strokes = (m.s || []).concat(g.strokes.filter(s => s.t === 'im')); g.mt = m.mt || Date.now(); st.live = null;
+        if (g.ink) redrawInk(g); p.snt = p.snt || []; p.snt[m.pi] = JSON.stringify(g.strokes.filter(s => s.t !== 'im')); autosave();
+      }
+      return { ok: true };
+    }
+    if (m.t === 'lv') {
+      const g = p.pages[m.pi]; if (!g || !g.ink) return { ok: true };
+      if (!st.live || st.live.g !== g || m.first) st.live = { g, s: { t: m.st, c: m.c, w: m.w, p: [] } };
+      const c = g.ink, k = c.getContext('2d'), before = st.live.s.p.length; st.live.s.p.push(...m.p);
+      if (before === 0) drawStroke(k, { ...st.live.s, p: st.live.s.p.slice(0, 1) }, c.width, c.height);
+      if (st.live.s.p.length > 1) drawStroke(k, { ...st.live.s, p: st.live.s.p.slice(Math.max(0, before - 1)) }, c.width, c.height);
+      return { ok: true };
+    }
+    if (m.t === 'v') {
+      if (Date.now() - st.lastLocalV < 3000) return { ok: true };
+      const b = p.body; st.muteV = Date.now() + 500; b.scrollTop = m.y * b.scrollHeight; b.scrollLeft = m.x * b.scrollWidth; return { ok: true };
+    }
+    if (m.t === 'save') { savePane(false, p, true); return { ok: true }; }
+    return { ok: true };
+  }
+  const safe = async m => { try { if (desk && m.t !== 'bye' && !st.peer && m.t !== 'hi') connected(true); return await handle(m); } catch (e) { return { ok: true }; } };
+
+  /* ---------- لما الطرف التاني يتوصّل / يفصل ---------- */
+  function connected(on) {
+    if (on === st.peer) return; st.peer = on;
+    const b = document.querySelector(desk ? '#bmi small' : '#bmr small');
+    if (b) b.textContent = on ? (desk ? 'الموبايل: متصل ✓' : 'اللابتوب: متصل ✓') : (desk ? 'ربط الموبايل' : 'ميرور اللابتوب');
+    if (on) { toast(desk ? '📱 الموبايل اتوصّل — الشغل بيتحفظ على الاتنين' : '📺 اتوصّل باللابتوب — الشغل بيتحفظ على الاتنين'); pdfPanes().forEach(offer); }
+    else { toast('انفصل الاتصال بالجهاز التاني'); S.panes.forEach(p => { p.sh = false; }); }
+  }
+  const common = {
+    on: true, available: true, opened: p => { if (!st.muteOpen) offer(p); }, sync, view, live,
+    liveEnd() { st.liveMeta = null; },
+    resync() { if (st.peer) pdfPanes().forEach(offer); },
+    saved: p => { if (st.peer && p.did) emit({ t: 'save', did: p.did }); }
   };
+
+  /* ============ لابتوب ============ */
+  if (desk) {
+    window.epMirror.on(safe); window.epMirror.peers(n => connected(n > 0));
+    return { ...common, desk: true, async info() { return await window.epMirror.info(); } };
+  }
+
+  /* ============ موبايل: اكتشاف تلقائي + استماع ============ */
   const ping = async (ip, tmo = 700) => {
     try { const r = await CapacitorHttp.get({ url: 'http://' + ip + ':' + PORT + '/ping', connectTimeout: tmo, readTimeout: tmo }); const d = typeof r.data === 'string' ? JSON.parse(r.data) : r.data; return d && d.app === 'ep' ? ip : null; } catch (e) { return null; }
   };
@@ -86,75 +164,58 @@ export function initMirror(X) {
       pc.createOffer().then(o => pc.setLocalDescription(o)).catch(() => fin(null)); setTimeout(() => fin(null), 1500);
     } catch (e) { res(null); }
   });
-  async function scan(prefs, onP) {
+  async function scan(prefs) {
     for (const pre of prefs) {
-      onP && onP(pre);
       const ips = []; for (let i = 1; i < 255; i++) ips.push(pre + '.' + i);
       let hit = null, k = 0;
-      await Promise.all(Array.from({ length: 64 }, async () => { while (!hit && k < ips.length) { const ip = ips[k++]; const r = await ping(ip, 600); if (r) { hit = r; return; } } }));
+      await Promise.all(Array.from({ length: 64 }, async () => { while (!hit && k < ips.length) { const r = await ping(ips[k++], 600); if (r) { hit = r; return; } } }));
       if (hit) return hit;
     }
     return null;
   }
-  async function find(onP) {
+  async function find(full) {
     const saved = lsGet('ep:lap'); if (saved && await ping(saved, 1500)) return saved;
-    const mp = await myPrefix(); const prefs = (mp ? [mp] : []).concat(PREFIXES.filter(x => x !== mp));
-    return await scan(prefs, onP);
+    if (!full) return null;
+    const mp = await myPrefix(); return await scan((mp ? [mp] : []).concat(PREFIXES.filter(x => x !== mp)));
   }
-  const send = (m, tmo) => { const p = st.q.then(() => call(st.base, { ...m, dev }, tmo)); st.q = p.catch(() => { }); return p; };
-  const pidOf = p => { if (!st.ids.has(p)) st.ids.set(p, 'p' + (++st.n) + Date.now().toString(36)); return st.ids.get(p); };
-  const pagesJson = p => p.pages.map(g => JSON.stringify(g.strokes.filter(s => s.t !== 'im')));
-  async function sendPane(p) {
-    if (!p || p.kind !== 'pdf' || !p.bytes) return;
-    const u = new Uint8Array(p.bytes), CH = 240 * 1024, n = Math.max(1, Math.ceil(u.length / CH)), pid = pidOf(p);
-    toast('📤 بيتبعت للابتوب: ' + p.name);
-    for (let i = 0; i < n; i++) {
-      try { await send({ t: 'open', pid, name: p.name, n, i, d: b64(u.subarray(i * CH, (i + 1) * CH)) }, 6000); }
-      catch (e) { toast('انقطع الاتصال باللابتوب'); st.on = false; return; }
-    }
-    st.sent.set(p, pagesJson(p).map(() => '[]')); sync(); view(p, true);
-  }
-  function sync() {
-    if (!st.on) return;
-    S.panes.forEach(p => {
-      if (!st.ids.has(p)) return; const prev = st.sent.get(p); if (!prev) return;
-      const now = pagesJson(p); now.forEach((j, i) => { if (j !== prev[i]) { prev[i] = j; send({ t: 'pg', pid: pidOf(p), pi: i, s: JSON.parse(j) }).catch(() => { }); } });
-    });
-  }
-  function view(p, force) {
-    if (!st.on || !st.ids.has(p)) return; const now = Date.now(); if (!force && now - st.lastV < 120) return; st.lastV = now;
-    const b = p.body; send({ t: 'v', pid: pidOf(p), y: b.scrollTop / Math.max(1, b.scrollHeight), x: b.scrollLeft / Math.max(1, b.scrollWidth) }).catch(() => { });
-  }
-  function live(p, g, s) {
-    if (!st.on || !st.ids.has(p)) return;
-    if (!st.liveMeta || st.liveMeta.s !== s) { st.liveMeta = { s, sent: 0, p, g }; }
-    const now = Date.now(); if (now - st.liveT < 70 && s.p.length > 1) return; st.liveT = now;
-    const m = st.liveMeta, pts = s.p.slice(m.sent); if (!pts.length) return; const first = m.sent === 0; m.sent = s.p.length;
-    send({ t: 'lv', pid: pidOf(p), pi: g.i, st: s.t, c: s.c, w: s.w, p: pts, first }).catch(() => { });
-  }
-  async function start() {
-    toast('🔎 بدوّر على اللابتوب…');
-    let ip = await find(pre => toast('🔎 بدوّر على الشبكة ' + pre + '.x'));
-    if (!ip) {
-      const t = prompt('ما لقيتش اللابتوب لوحدي. افتح Engineer Pen على اللابتوب (زر «📱 ربط الموبايل») واكتب الرقم اللي هيظهرلك هنا:', lsGet('ep:lap') || '');
-      if (!t) return false; ip = t.trim(); if (!(await ping(ip, 2500))) { toast('مش واصل للابتوب على ' + ip + ' — اتأكد إنهم على نفس الواي فاي وإن اللابتوب فاتح البرنامج'); return false; }
-    }
+  async function hello(ip) {
     st.base = 'http://' + ip + ':' + PORT;
-    let r; try { r = await call(st.base, { t: 'hi', dev, name: lsGet('ep:devname') || 'موبايل Mohamed' }, 70000); } catch (e) { toast('فشل الاتصال باللابتوب'); return false; }
-    if (!r.ok) { toast('اللابتوب رفض الاتصال'); return false; }
-    lsSet('ep:lap', ip); st.on = true; toast('📺 ميرور شغّال مع اللابتوب'); return true;
+    try { const r = await st.post({ t: 'hi', name: lsGet('ep:devname') || 'موبايل' }, 70000); if (!r.ok) { toast('اللابتوب رفض الاتصال'); return false; } } catch (e) { return false; }
+    lsSet('ep:lap', ip); return true;
   }
-  async function toggle(btn) {
-    if (st.on) { try { await send({ t: 'bye' }); } catch (e) { } st.on = false; st.ids.clear(); st.sent.clear(); btn && (btn.querySelector('small').textContent = 'ميرور اللابتوب'); toast('اتقفل الميرور'); return; }
-    if (!(await start())) return;
-    btn && (btn.querySelector('small').textContent = 'الميرور: شغّال ✓');
-    const p = S.active; if (p && p.kind === 'pdf') sendPane(p); else toast('افتح PDF على الموبايل وهيظهر على اللابتوب');
+  async function pollLoop() {
+    while (st.peer) {
+      if (document.visibilityState !== 'visible') { await sleep(1500); continue; }
+      try {
+        const r = await CapacitorHttp.get({ url: st.base + '/poll?dev=' + encodeURIComponent(dev), connectTimeout: 4000, readTimeout: 30000 });
+        const d = typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
+        if (d && d.rehi) { if (!(await hello(st.base.replace(/^http:\/\/|:\d+$/g, '')))) throw new Error('rehi'); continue; }
+        for (const m of (d && d.msgs) || []) await safe(m);
+      } catch (e) { connected(false); return; }
+    }
   }
+  let loopOn = false, lastFull = 0;
+  async function auto() {
+    if (loopOn) return; loopOn = true;
+    try {
+      while (true) {
+        const force = st.force; st.force = false;
+        if (!st.peer && (force || document.visibilityState === 'visible')) {
+          const full = force || Date.now() - lastFull > 60000; if (full) lastFull = Date.now();
+          const ip = await find(full);
+          if (ip && await hello(ip)) { connected(true); await pollLoop(); }
+          else if (force) {
+            const t = prompt('ما لقيتش اللابتوب لوحدي. افتح Engineer Pen على اللابتوب (زر «📱 ربط الموبايل») واكتب الرقم اللي هيظهرلك:', lsGet('ep:lap') || '');
+            if (t && t.trim()) { const ip2 = t.trim(); if (await ping(ip2, 2500) && await hello(ip2)) { connected(true); await pollLoop(); } else toast('مش واصل للابتوب على ' + ip2); }
+          }
+        }
+        for (let i = 0; i < (st.peer ? 1 : 12) && !st.force; i++) await sleep(500);
+      }
+    } finally { loopOn = false; }
+  }
+  setTimeout(auto, 3500);
   return {
-    on: true, available: true, desk: false, toggle,
-    isOn: () => st.on,
-    opened: p => { if (st.on) sendPane(p); },
-    sync, view, live,
-    liveEnd: () => { st.liveMeta = null; }
+    ...common, desk: false,
+    toggle() { if (st.peer) toast('📺 متصل باللابتوب — الشغل بيتحفظ على الاتنين'); else { toast('🔎 بدوّر على اللابتوب…'); st.force = true; auto(); } }
   };
 }

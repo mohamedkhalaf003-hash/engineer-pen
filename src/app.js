@@ -24,7 +24,7 @@ const idb = () => new Promise((res, rej) => { const r = indexedDB.open('engpen',
 async function kvSet(k, v) { try { const db = await idb(); db.transaction('kv', 'readwrite').objectStore('kv').put(v, k); } catch (e) { } }
 async function kvGet(k) { try { const db = await idb(); return await new Promise(r => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }); } catch (e) { return null; } }
 let DIRTY = false, READY = false, PJ = null;
-const snap = () => ({ orient: S.orient, panes: S.panes.filter(p => !p.mirror).map(p => ({ kind: p.kind, name: p.name, proj: p.proj || null, bytes: p.bytes || null, zoom: p.zoom, pages: p.pages.map(g => ({ w: g.w, h: g.h, strokes: g.strokes })) })) });
+const snap = () => ({ orient: S.orient, panes: S.panes.filter(p => !p.mirror).map(p => ({ kind: p.kind, name: p.name, proj: p.proj || null, bytes: p.bytes || null, zoom: p.zoom, pages: p.pages.map(g => ({ w: g.w, h: g.h, strokes: g.strokes, mt: g.mt })) })) });
 const sy = REVIEW ? { touch() { }, soon() { }, applying: false, setup() { } } : initSync({ snapshot: snap, kvGet, kvSet, toast: m => toast(m) });
 let MIR = { hook() { } }; let saveT; const autosave = () => { try { MIR.sync && MIR.sync(); } catch (e) { } if (READY) { DIRTY = true; sy.touch(); } clearTimeout(saveT); saveT = setTimeout(persist, 900); };
 function persist() {
@@ -392,7 +392,7 @@ async function openBytes(bytes, name, proj) {
     const pdf = await pdfjs.getDocument({ data: bytes.slice(0), cMapUrl: 'pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: 'pdfjs/standard_fonts/', useSystemFonts: true, disableFontFace: true }).promise;
     const pages = [];
     for (let i = 1; i <= pdf.numPages; i++) { const v = (await pdf.getPage(i)).getViewport({ scale: 1 }); pages.push({ w: v.width, h: v.height, strokes: [] }); }
-    const np = addPane('pdf', name, pages, { bytes, pdf, proj }); if (np && MIR.opened && !String(name).startsWith('📱 ')) MIR.opened(np); return np;
+    const np = addPane('pdf', name, pages, { bytes, pdf, proj }); if (np && MIR.opened) MIR.opened(np); return np;
   } catch (e) { toast('تعذّر فتح ' + name); return null; }
 }
 async function openPdfFiles(files) { for (const f of files) { if (!await openBytes(await f.arrayBuffer(), f.name)) break; } }
@@ -434,7 +434,7 @@ async function exportPdf(p) {
   for (const [pg, cv, a, w, h] of imgs) { if (cv.png) { if (!cv.png) continue; const im = await doc.embedPng(await (await fetch(cv.png)).arrayBuffer()); pg.drawImage(im, { x: a.x, y: a.y, width: w, height: h }); continue; } const im = await doc.embedPng(await new Promise(r => cv.toBlob(b => b.arrayBuffer().then(r), 'image/png'))); pg.drawImage(im, { x: a.x - 4 / 3, y: a.y - 4 / 3, width: w, height: h }); }
   return await doc.save();
 }
-async function deliver(out, base, share, ext = 'pdf') {
+async function deliver(out, base, share, ext = 'pdf', quiet = false) {
   try { AF.out(base + '.' + ext, out); } catch (e) { }
   if (Capacitor.isNativePlatform()) {
     let b64 = ''; const CH = 0x8000;
@@ -445,24 +445,26 @@ async function deliver(out, base, share, ext = 'pdf') {
       await Filesystem.writeFile({ path: (REVIEW ? 'MashariReview/' : 'EngineerPen/') + base + '.' + ext, data: b64, directory: Directory.Documents, recursive: true });
       toast('✅ تم الحفظ في: الملفات ← Documents ← ' + (REVIEW ? 'MashariReview' : 'EngineerPen') + '\n' + base + '.' + ext);
     } catch (e) {
+      if (quiet) { toast('تعذّر الحفظ التلقائي للنسخة التانية'); return; }
       const r = await Filesystem.writeFile({ path: base + '.' + ext, data: b64, directory: Directory.Cache });
       await Share.share({ title: base + '.' + ext, files: [r.uri], dialogTitle: 'فتح أو مشاركة الملف' });
     }
-  } else {
+  } else if (quiet) { toast('✅ اتحفظت نسخة في فولدر التطبيق: ' + base + '.' + ext); } else {
     const blob = new Blob([out], { type: ext === 'pdf' ? 'application/pdf' : 'application/octet-stream' }), a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = base + '.' + ext; document.body.appendChild(a); a.click(); a.remove();
     toast('تم الحفظ في التنزيلات: ' + base + '.' + ext);
   }
 }
-async function savePane(share) {
-  const p = S.active; if (!p) return toast('افتح ملف أو مسودة أولاً');
+async function savePane(share, pp, remote) {
+  const p = pp || S.active; if (!p) return toast('افتح ملف أو مسودة أولاً');
   toast('جارٍ الحفظ…');
   try {
     flushConv();
     const out = await exportPdf(p);
     const base = p.kind === 'pdf' ? p.name.replace(/\.pdf$/i, '') + (p.proj && p.proj.review ? '' : '-معدّل') : (p.kind === 'nb' ? 'نوت-بوك-' : 'مسودة-') + stamp();
-    if (p.proj && PJ) { await PJ.addOutput(p.proj.pid, base + '.pdf', out); toast('📤 اتحفظ في مخرجات المشروع'); if (!share) return; }
-    await deliver(out, base, share);
+    if (p.proj && PJ) { await PJ.addOutput(p.proj.pid, base + '.pdf', out); toast('📤 اتحفظ في مخرجات المشروع'); if (!remote && MIR.saved) MIR.saved(p); if (!share) return; }
+    await deliver(out, base, share, 'pdf', !!remote);
+    if (!remote && MIR.saved) MIR.saved(p);
   } catch (e) { toast('فشل الحفظ: ' + e.message); }
 }
 let convT = null;
@@ -510,7 +512,7 @@ document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
   if (a === 'itbig' || a === 'itsmall' || a === 'itedit' || a === 'itdel') itemAct(a);
   if (a === 'open') fileIn.click();
   if (a === 'mirror') MIR.toggle && MIR.toggle(b);
-  if (a === 'mirinfo') MIR.info && MIR.info().then(ips => alert('ميرور الموبايل:\n\nافتح Engineer Pen على الموبايل واضغط «📺 ميرور اللابتوب» — هيلاقي اللابتوب لوحده.\nلو ما لقاهوش اكتب الرقم ده:\n\n' + (ips.length ? ips.join('\n') : 'مفيش شبكة') + '\n\n(الاتنين لازم على نفس الواي فاي أو تيذرنج USB)'));
+  if (a === 'mirinfo') MIR.info && MIR.info().then(ips => alert('الموبايل بيتوصّل لوحده لما يبقى على نفس الواي فاي (أو تيذرنج USB / بلوتوث) والبرنامج مفتوح عليه.\n\nلو ما اتوصّلش، اكتب الرقم ده في الموبايل لما يسأل:\n\n' + (ips.length ? ips.join('\n') : 'مفيش شبكة') + '\n\nأي PDF تفتحه أو تخطط عليه في واحد يظهر ويتحفظ في الاتنين.'));
   if (a === 'draft') addPane('draft', 'مسودة', [{ w: A4[0], h: A4[1], strokes: [] }]);
   if (a === 'nb') addPane('nb', 'نوت بوك', [{ w: A4[0], h: A4[1], strokes: [] }]);
   if (a === 'finger') { S.finger = !S.finger; b.querySelector('small').textContent = 'الكتابة بالإصبع: ' + (S.finger ? 'نعم' : 'لا'); b.classList.toggle('on', S.finger); try { localStorage.setItem('ep:finger', S.finger ? '1' : '0'); } catch (e) { } toast(S.finger ? 'تمام — اكتب بإصبعك أو بالقلم. للتمرير والتكبير استخدم إصبعين.' : 'القلم بس هو اللي بيكتب، والإصبع للتمرير.'); }
@@ -539,7 +541,7 @@ async function checkUpdate() {
   } catch (e) { }
 }
 setTimeout(checkUpdate, 6000);
-MIR = initMirror({ S, toast, openBytes, redrawInk, drawStroke, setZoom }); if (!REVIEW && MIR.available) { const bb = $(MIR.desk ? '#bmi' : '#bmr'); if (bb) bb.hidden = false; }
+MIR = initMirror({ S, toast, openBytes, redrawInk, drawStroke, autosave, savePane, REVIEW }); if (!REVIEW && MIR.available) { const bb = $(MIR.desk ? '#bmi' : '#bmr'); if (bb) bb.hidden = false; }
 initProj({ S, toast: m => toast(m), kvGet, kvSet, openBytes, redraw: g => redrawInk(g), autosave, deliver }).then(x => { PJ = x; if (REVIEW) setTimeout(() => x.open(), 300); });
 fontsReady.then(() => setTimeout(() => S.panes.forEach(q => q.pages.forEach(g => g.ink && redrawInk(g))), 600));
 (async () => {
@@ -553,7 +555,7 @@ fontsReady.then(() => setTimeout(() => S.panes.forEach(q => q.pages.forEach(g =>
     }
     toast('تم استرجاع شغلك السابق');
   } else addPane('draft', 'مسودة', [{ w: A4[0], h: A4[1], strokes: [] }]);
-  setTimeout(() => { READY = true; }, 2000);
+  setTimeout(() => { READY = true; MIR.resync && MIR.resync(); }, 2000);
 })();
 
 /* ---- فولدر التطبيق: إنشاء + استيراد ---- */
