@@ -55,7 +55,7 @@ public class SpeakService extends Service {
         text = in == null || in.getStringExtra("text") == null ? "" : in.getStringExtra("text");
         title = in == null || in.getStringExtra("title") == null ? "" : in.getStringExtra("title");
         snd = in == null || in.getStringExtra("snd") == null ? "" : in.getStringExtra("snd");
-        boolean adhan = snd.startsWith("adhan"); long lim = adhan ? 260000 : 45000;
+        boolean adhan = snd.startsWith("adhan"), tsb = snd.equals("tsb"); long lim = adhan ? 260000 : (tsb ? 90000 : 45000);
         try {
             if (Build.VERSION.SDK_INT >= 29) ServiceCompat.startForeground(this, nid, note(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
             else startForeground(nid, note());
@@ -63,8 +63,8 @@ public class SpeakService extends Service {
         try { PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE); wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kh:speak"); wl.acquire(lim + 5000); } catch (Exception e) { }
         h.postDelayed(() -> finish(), lim);
         startShake();
-        if (!snd.isEmpty() && !adhan) { playRaw(snd, () -> finish()); return START_NOT_STICKY; }
-        Runnable afterSpeech = adhan ? () -> playRaw(snd, () -> finish()) : null;
+        if (!snd.isEmpty() && !adhan && !tsb) { playRaw(snd, () -> finish()); return START_NOT_STICKY; }
+        Runnable afterSpeech = adhan ? () -> playRaw(snd, () -> finish()) : (tsb ? () -> playRaw("salawat", () -> finish()) : null);
         try {
             tts = new TextToSpeech(getApplicationContext(), st -> {
                 if (st != TextToSpeech.SUCCESS) { fallback(afterSpeech); return; }

@@ -38,6 +38,14 @@ public class SpeakPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void status(PluginCall call) {
+        JSObject r = new JSObject(); android.content.SharedPreferences sp = getContext().getSharedPreferences(Speak.PREFS, android.content.Context.MODE_PRIVATE);
+        r.put("lastFire", sp.getLong("lastFire", 0)); r.put("lastErr", sp.getString("lastErr", ""));
+        try { r.put("stored", new JSONArray(sp.getString(Speak.KEY, "[]")).length()); } catch (Exception e) { r.put("stored", -1); }
+        call.resolve(r);
+    }
+
+    @PluginMethod
     public void arabic(PluginCall call) {
         try {
             probe = new TextToSpeech(getContext().getApplicationContext(), st -> {

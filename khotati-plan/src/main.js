@@ -67,8 +67,8 @@ function save() { if (S.sync) stamp0(); persist(); syncSoon(); try { AF.backup('
 
 for (const k of ['ev', 'acts', 'ad', 'work']) S[k] = S[k] || {};
 if (S.set && !S.set.pre2) { S.set.pre2 = 1; S.set.preT = 2; }
-if (S.set && !S.set.salm15) { S.set.salm = 15; S.set.salm15 = 1; }
-S.set = Object.assign({ salm: 15, near: 2, spshake: true, city: 'riyadh', pre: 10, preT: 2, daily: '', n: { pray: true, tasks: true, adhkar: true, ev: true, log: true } }, S.set || {});
+if (S.set && !S.set.salm10) { S.set.salm = 10; S.set.salm10 = 1; }
+S.set = Object.assign({ salm: 10, near: 2, spshake: true, city: 'riyadh', pre: 10, preT: 2, daily: '', n: { pray: true, tasks: true, adhkar: true, ev: true, log: true } }, S.set || {});
 const D = (S.custom && S.custom.books && S.custom.weeks) ? S.custom : DATA0;
 let PLAN = D.plan || DATA0.plan;
 PLAN.forEach((p, i) => { p.revit = i < 6 ? 'Revit' : ''; p.taf = i < 6 ? 'تفريغ دروس' : ''; });
@@ -743,7 +743,7 @@ function buildList(back = 0) {
       });
       add(base + 5, pp('الشروق'), '🌅 الشروق', 'انتهى وقت الفجر — الضحى بعد 15 دقيقة', 'plan');
     }
-    if (+S.set.salm > 0 && k < 4) { const SL = ['اللهم صلِّ وسلِّم على نبينا محمد ﷺ', 'اللهم صلِّ على محمد وعلى آل محمد', 'اللهم صلِّ وسلِّم وبارك على سيدنا محمد', 'من صلى عليَّ صلاة صلى الله عليه بها عشرًا ﷺ']; let j = 0; for (let m = 6 * 60 + 30; m <= 22 * 60; m += +S.set.salm) { add(base + 900 + j, atT(d, Math.floor(m / 60), m % 60), '﷽ صلِّ على النبي ﷺ', SL[j % SL.length], 'sal', 1, '', 'salawat'); j++; if (j > 40) break; } }
+    if (+S.set.salm > 0 && k < 3) { const TS = ['سبحان الله', 'الحمد لله', 'لا حول ولا قوة إلا بالله']; let j = 0; for (let m = 5 * 60; m <= 23 * 60 + 30; m += +S.set.salm) { const z = TS[j % 3]; add(base + 900 + j, atT(d, Math.floor(m / 60), m % 60), '﷽ ذكر وصلاة على النبي ﷺ', z + ' — اللهم صلِّ وسلِّم على نبينا محمد', 'sal', 1, [z, z, z].join('، '), 'tsb'); j++; if (j > 140) break; } }
     if (N.adhkar) { add(base + 20, new Date(pp('الفجر').getTime() + 30 * 6e4), '📿 أذكار الصباح', 'ابدأ يومك بالأذكار والورد', 'plan', 0, '', 'dhk_m'); add(base + 21, new Date(pp('العصر').getTime() + 20 * 6e4), '📿 أذكار المساء', 'أذكار المساء + الصلاة على النبي ﷺ', 'plan', 0, '', 'dhk_e'); }
     if (N.tasks) {
       const p = PLAN[di];
@@ -756,7 +756,7 @@ function buildList(back = 0) {
     if (N.ev) (S.ev[key] || []).forEach(e => { if (e.rem && e.tm) { const [h, m] = e.tm.split(':').map(Number), at = atT(d, h, m); evn++; add(50000 + evn, at, '📅 ' + e.t, hij(d), 'plan'); if (pT > 0) add(70000 + evn, new Date(at.getTime() - pT * 6e4), `⏰ بعد ${pT} د: 📅 ${e.t}`, hij(d), 'plan', 1); } });
   }
   list.sort((a, b) => a.schedule.at - b.schedule.at);
-  return list.slice(0, 450);
+  return list.slice(0, 480);
 }
 const isElectron = /Electron/i.test(navigator.userAgent);
 let wl = [], wlT = 0; const fired = new Set();
@@ -780,22 +780,23 @@ async function sched0(ask) {
     if (pm.display !== 'granted' && ask) pm = await LocalNotifications.requestPermissions();
     NI.perm = pm.display; if (pm.display !== 'granted') return;
     try { await LocalNotifications.createChannel({ id: 'pray', name: 'مواقيت الصلاة', importance: 5, vibration: true, visibility: 1 }); await LocalNotifications.createChannel({ id: 'sal', name: 'الصلاة على النبي ﷺ', importance: 4, vibration: false, visibility: 1, sound: 'salat.wav' }); await LocalNotifications.createChannel({ id: 'plan', name: 'الخطة والمفكرة', importance: 4, vibration: true, visibility: 1 }); } catch (e) { }
-    const pend = await LocalNotifications.getPending(); if (pend.notifications.length) await LocalNotifications.cancel({ notifications: pend.notifications.map(x => ({ id: x.id })) });
+    const pend = await tmo(LocalNotifications.getPending(), 5000, { notifications: [] }); if (pend.notifications.length) await tmo(LocalNotifications.cancel({ notifications: pend.notifications.map(x => ({ id: x.id })) }), 5000);
     const list = buildList();
     const useAlarm = S.set.alarm !== false;
-    let spk = []; try { const av = await KhSpeak.arabic(); NI.tts = !!av.ok; spk = list.filter(x => x.snd || (av.ok && x.speak)); } catch (e) { NI.tts = false; spk = list.filter(x => x.snd); }
+    let spk = []; try { const av = await tmo(KhSpeak.arabic(), 3000, { ok: true }); NI.tts = !!av.ok; spk = list.filter(x => x.snd || (av.ok && x.speak)); } catch (e) { NI.tts = false; spk = list.filter(x => x.snd); }
     const rest = spk.length ? list.filter(x => !spk.includes(x)) : list;
     const al = useAlarm ? rest.filter(x => !x.pre) : [], nn = useAlarm ? rest.filter(x => x.pre) : rest;
-    try { await KhSpeak.set({ items: spk.map(x => ({ id: x.id, at: x.schedule.at.getTime(), text: x.speak || x.body, title: x.title, snd: x.snd })), shake: S.set.spshake !== false }); } catch (e) { }
-    if (nn.length) await LocalNotifications.schedule({ notifications: nn.map(({ pre, speak, ...x }) => x) });
+    try { await tmo(KhSpeak.set({ items: spk.map(x => ({ id: x.id, at: x.schedule.at.getTime(), text: x.speak || x.body, title: x.title, snd: x.snd })), shake: S.set.spshake !== false }), 8000); } catch (e) { S.set.err = 'speak: ' + (e.message || e); }
+    if (nn.length) await tmo(LocalNotifications.schedule({ notifications: nn.map(({ pre, speak, ...x }) => x) }), 10000);
     try { await KhAlarm.shake({ on: S.set.shake !== false }); } catch (e) { }
     try { await KhAlarm.config({ uri: S.set.snd || '', dur: S.set.adur || 5 }); } catch (e) { }
-    try { await KhAlarm.set({ alarms: al.map(x => ({ id: x.id, at: x.schedule.at.getTime(), title: x.title, body: x.body })) }); } catch (e) { S.set.err = 'alarm: ' + (e.message || e); }
+    try { await tmo(KhAlarm.set({ alarms: al.map(x => ({ id: x.id, at: x.schedule.at.getTime(), title: x.title, body: x.body })) }), 8000); } catch (e) { S.set.err = 'alarm: ' + (e.message || e); }
     S.set.scheduled = list.length; S.set.err = '';
     try { NI.exact = (await LocalNotifications.checkExactNotificationSetting()).exact_alarm; } catch (e) { }
   } catch (e) { S.set.err = String(e.message || e); }
   save();
 }
+const tmo = (p, ms, d) => Promise.race([p, new Promise(r => setTimeout(() => r(d), ms))]);
 let sq = Promise.resolve();
 const sched = ask => (sq = sq.then(() => sched0(ask)).catch(() => { }));
 async function nfix() {
@@ -982,7 +983,7 @@ function openSheet() {
 <details class="tmed"><summary><b>⏱ أوقات جدول اليوم</b></summary><div class="sm">عدّل وقت البداية والنهاية لأي مهمة (تتغير الإشعارات تلقائيًا)</div>${ITEMS.map(it => { const r = daySched(new Date()).find(x => x.k === it.k), v = (S.set.times || {})[it.k] || (r ? [fromM(r.from), fromM(r.to)] : ['', '']); return `<div class="tmr"><span>${it.ic} ${it.t}</span><input type="time" data-tm="${it.k}" data-i="0" value="${v[0]}"><input type="time" data-tm="${it.k}" data-i="1" value="${v[1]}"></div>`; }).join('')}<button class="big s" id="tmreset">↩️ رجوع للأوقات الافتراضية</button></details>
 <b>🎵 نغمة التنبيه ومدتها</b>
 <div class="sm">الافتراضي: صوت منبّه الجوال نفسه لمدة 5 ثواني.${Capacitor.isNativePlatform() ? '<br>النغمة الحالية: <b>' + esc(S.set.sndn || 'منبّه الجوال (الافتراضي)') + '</b>' : ''}</div>
-<label class="tg">﷽ تذكير بالصلاة على النبي ﷺ: <select id="salm"><option value="0">بدون</option><option value="15">كل 15 دقيقة</option><option value="20">كل 20 دقيقة</option><option value="30">كل نصف ساعة</option><option value="60">كل ساعة</option><option value="120">كل ساعتين</option></select></label><label class="tg"><input type="checkbox" id="aloc"> 📍 تتبّع موقعي تلقائي (الحي والمدينة ومواقيت الصلاة تتغيّر لوحدها)</label><button class="big s" id="spk">🔊 جرّب نطق «اقتربت صلاة…»</button><button class="big s" id="spsal">🔊 جرّب الصلاة على النبي ﷺ (صوت رجل)</button><label class="tg">🕌 أذان صوتي عند دخول وقت كل صلاة: <select id="adh"><option value="1">شغّال</option><option value="0">بدون</option></select></label><button class="big s" id="spadh">🔊 جرّب الأذان</button><label class="tg">🕌 تنبيه «اقتربت صلاة…» قبل الأذان بـ: <select id="near"><option value="1.5">دقيقة ونصف</option><option value="2">دقيقتين</option><option value="3">3 دقائق</option><option value="5">5 دقائق</option><option value="0">بدون</option></select></label><label class="tg"><input type="checkbox" id="spshk"> 📳 هزّ التليفون يوقف الأذان وتذكير الصلاة على النبي والأذكار</label><button class="big s" id="spdhk">🔊 جرّب تنبيه الأذكار (صوت رجل)</button>
+<label class="tg">﷽ تذكير بالصلاة على النبي ﷺ: <select id="salm"><option value="0">بدون</option><option value="10">كل 10 دقايق</option><option value="15">كل 15 دقيقة</option><option value="20">كل 20 دقيقة</option><option value="30">كل نصف ساعة</option><option value="60">كل ساعة</option><option value="120">كل ساعتين</option></select></label><label class="tg"><input type="checkbox" id="aloc"> 📍 تتبّع موقعي تلقائي (الحي والمدينة ومواقيت الصلاة تتغيّر لوحدها)</label><button class="big s" id="spk">🔊 جرّب نطق «اقتربت صلاة…»</button><button class="big s" id="spsal">🔊 جرّب الصلاة على النبي ﷺ (صوت رجل)</button><label class="tg">🕌 أذان صوتي عند دخول وقت كل صلاة: <select id="adh"><option value="1">شغّال</option><option value="0">بدون</option></select></label><button class="big s" id="spadh">🔊 جرّب الأذان</button><label class="tg">🕌 تنبيه «اقتربت صلاة…» قبل الأذان بـ: <select id="near"><option value="1.5">دقيقة ونصف</option><option value="2">دقيقتين</option><option value="3">3 دقائق</option><option value="5">5 دقائق</option><option value="0">بدون</option></select></label><label class="tg"><input type="checkbox" id="spshk"> 📳 هزّ التليفون يوقف الأذان وتذكير الصلاة على النبي والأذكار</label><button class="big s" id="spdhk">🔊 جرّب تنبيه الأذكار (صوت رجل)</button>
 <label class="tg">⏱ مدة الرنين (ثواني): <input id="adur" type="number" min="1" max="120" step="1" value="${S.set.adur || 5}" style="width:70px"></label>
 ${Capacitor.isNativePlatform() ? '<button class="big s" id="snp">🎵 اختيار نغمة من الجوال</button><button class="big s" id="snf">📁 اختيار ملف صوتي (أغنية / تسجيل)</button><button class="big s" id="snd0">↩️ رجوع لمنبّه الجوال الافتراضي</button>' : ''}
 <button class="big s" id="sntest">▶️ جرّب النغمة والمدة الآن</button>

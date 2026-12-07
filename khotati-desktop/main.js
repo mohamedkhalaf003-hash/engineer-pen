@@ -61,6 +61,7 @@ ipcMain.on('a:act', (e, a) => { const c = alarmCur; closeAlarm(); if (a === 'sno
 let sndWin = null;
 function stopSnd() { try { if (sndWin && !sndWin.isDestroyed()) sndWin.destroy(); } catch (e) { } sndWin = null; }
 function playSnd(name) {
+  if (name === 'tsb') name = 'salawat';
   stopSnd();
   try {
     const f0 = path.join(__dirname, 'app', name + '.mp3'); if (!fs.existsSync(f0)) return false;

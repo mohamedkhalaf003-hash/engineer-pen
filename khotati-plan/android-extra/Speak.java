@@ -20,7 +20,10 @@ public class Speak {
 
     static void one(Context c, int id, long at, String text, String title, String snd) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
-        try { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi(c, id, text, title, snd)); }
+        try {
+            if (snd.startsWith("adhan")) { PendingIntent sp = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT); am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, sp), pi(c, id, text, title, snd)); return; }
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi(c, id, text, title, snd));
+        }
         catch (Exception e) { try { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi(c, id, text, title, snd)); } catch (Exception e2) { } }
     }
 
