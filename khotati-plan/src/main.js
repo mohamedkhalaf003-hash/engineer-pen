@@ -4,6 +4,7 @@ import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { hifzOpen } from './hifz.js';
+import { openIslam, tafsirOpen, listenOpen } from './islam.js';
 import { TJ, rulesOf, lineRules, pageRules } from './tajweed.js';
 import { Browser } from '@capacitor/browser';
 import DATA0 from './data.json';
@@ -531,7 +532,7 @@ function vHome() {
 <div class="lcb" id="lcb">${locHtml()}</div>
 <div class="wkb">${wk.join('')}</div>
 ${dhikrCard()}
-<div class="tiles"><button data-tab="quran"><i>📖</i>المصحف الملوّن</button><button data-adk="sabah"><i>🌅</i>أذكار الصباح</button><button data-adk="masa"><i>🌙</i>أذكار المساء</button><button data-adk="nawm"><i>😴</i>أذكار النوم</button><button data-adk="salat"><i>🕌</i>بعد الصلاة</button><button data-tab="today"><i>✅</i>جدول اليوم</button></div>
+<div class="tiles"><button data-tab="quran"><i>📖</i>المصحف الملوّن</button><button data-adk="sabah"><i>🌅</i>أذكار الصباح</button><button data-adk="masa"><i>🌙</i>أذكار المساء</button><button data-adk="nawm"><i>😴</i>أذكار النوم</button><button data-adk="salat"><i>🕌</i>بعد الصلاة</button><button data-tab="today"><i>✅</i>جدول اليوم</button><button data-isl="tasbih"><i>📿</i>المسبحة</button><button data-isl="qibla"><i>🧭</i>القبلة</button><button data-isl="hijri"><i>🗓</i>المناسبات الهجرية</button><button data-isl="hadith"><i>📜</i>الأحاديث</button></div>
 <div class="card hero"><div class="ring ${rcls(pct)}" style="--p:${pct}"><span>${pct}%</span></div><div><b>إنجاز اليوم</b><div class="sm">${rate(pct)}</div></div></div>
 <div class="card"><b>⏭ القادم في جدولك</b>${rows.length ? rows.map(r => `<div class="nr"><span>${r.ic || ''} ${esc(r.t)}</span><small>${fromM(r.from)} – ${fromM(r.to)}</small></div>`).join('') : '<div class="sm">خلّصت جدول النهارده 🌿</div>'}<button class="big s" data-tab="today">افتح جدول اليوم كامل</button></div>`;
 }
@@ -600,7 +601,7 @@ ${(S.set.hifz || []).length ? `<div class="sm" style="margin:8px 2px">🎙 آخ�
   const pg = qs;
   return `<div class="qh"><button data-qs="-1">‹ الفهرس</button><b>سورة ${M.s[mqSurahOf(pg) - 1][0]}</b><small>جزء ${AR9(Math.min(30, pg < 22 ? 1 : Math.floor((pg - 2) / 20) + 1))}</small></div>
 <div class="mnav"><button data-qp="${Math.min(604, pg + 1)}" ${pg >= 604 ? 'disabled' : ''}>‹ التالية</button><span>صفحة <input id="qj" type="number" min="1" max="604" value="${pg}" inputmode="numeric"> / ٦٠٤</span><button data-qp="${Math.max(1, pg - 1)}" ${pg <= 1 ? 'disabled' : ''}>السابقة ›</button></div>
-<div class="mnav"><button data-mpn="${pg}">📚 أحكام التجويد + معاني الكلمات لهذه الصفحة</button></div>
+<div class="mnav"><button data-mpn="${pg}">📚 أحكام + معاني</button><button data-mtf="${pg}">📖 تفسير</button><button data-mls="${pg}">🔊 استماع</button></div>
 <div class="mpaper" id="mpaper">${mqPageHtml(pg)}</div>
 <button class="big" data-hifz="${pg}" style="margin:8px 0">🎙 دقّق حفظي لهذه الصفحة</button>
 <div class="mnav"><button data-qp="${Math.min(604, pg + 1)}" ${pg >= 604 ? 'disabled' : ''}>‹ التالية</button><button data-qsave="${pg}">${S.set.qpg === pg ? '🔖 موضع قراءتي' : '🔖 احفظ موضعي هنا'}</button><button data-qp="${Math.max(1, pg - 1)}" ${pg <= 1 ? 'disabled' : ''}>السابقة ›</button></div>
@@ -619,6 +620,9 @@ function adkTap(i) {
 document.addEventListener('click', e => {
   const t = e.target.closest('button,[data-ak],#dhk'); if (!t) return;
   if (t.id === 'dhk') { dkn++; const n = $('#dkn'); if (n) n.textContent = dkn; return; }
+  if (t.dataset.isl) { openIslam(t.dataset.isl, { S, save, toast, place }); return; }
+  if (t.dataset.mtf) { tafsirOpen(+t.dataset.mtf); return; }
+  if (t.dataset.mls) { listenOpen(+t.dataset.mls, { S, save }); return; }
   if (t.dataset.mpn) { mqPanel(+t.dataset.mpn); return; }
   if (t.dataset.mt) { const [a, b] = t.dataset.mt.split(':'); mqPanel(+a, +b); return; }
   if (t.dataset.hifz) { hifzOpen({ pg: +t.dataset.hifz, MUSHAF: window.MUSHAF, S, save, toast, after: render }); return; }
