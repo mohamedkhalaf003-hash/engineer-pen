@@ -76,6 +76,11 @@ async function load() {
     for (const p of D.projects) { const F = D.files[p.id] || {}; for (const k of SECS) for (const f of F[k] || []) { await api.kvSet('pjf:' + f.id, null); bury(f.id); } bury(p.id); }
     D.projects = []; D.files = {}; await api.kvSet('pj:mir', []); await api.kvSet('pj:wipe6', 1); await save();
   }
+  /* مرة واحدة (طلب صريح 8 ديسمبر): امسح كل المشاريع القديمة وابدأ الأقسام فاضية */
+  if (!(await api.kvGet('pj:wipe7'))) {
+    for (const p of D.projects) { const F = D.files[p.id] || {}; for (const k of SECS) for (const f of F[k] || []) { await api.kvSet('pjf:' + f.id, null); bury(f.id); } bury(p.id); }
+    D.projects = []; D.files = {}; await api.kvSet('pj:mir', []); await api.kvSet('pj:wipe7', 1); await save();
+  }
   mirrored = new Set((await api.kvGet('pj:mir')) || []);
   /* تحديث لمرة واحدة (مراجعة مشاريع بس): مسح كل الملفات المرفوعة وإبقاء أسماء المشاريع */
   /* تنظيف لمرة واحدة: شيل كل الملفات اللي دخلت بالفحص التلقائي (من البرنامج بس، الملفات على الجهاز زي ما هي) */
