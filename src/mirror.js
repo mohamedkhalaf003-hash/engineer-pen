@@ -1,5 +1,7 @@
 /* مزامنة الموبايل ↔ اللابتوب تلقائياً: أي PDF يتفتح أو يتخطط على واحد يظهر ويتحفظ على التاني */
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import { createRemote } from './mirrorremote.js';
+import { hasLink, link } from './rsync.js';
 
 const PORT = 47840;
 const PREFIXES = ['192.168.0', '192.168.1', '192.168.43', '192.168.42', '192.168.44', '192.168.137', '192.168.2', '192.168.8', '192.168.100', '172.20.10', '10.0.0', '10.0.1', '192.168.4', '192.168.3'];
@@ -16,7 +18,8 @@ export function initMirror(X) {
   const phone = Capacitor.isNativePlatform();
   if (REVIEW || (!desk && !phone)) return off;
 
-  const st = { peer: false, muteOpen: false, muteV: 0, lastLocalV: 0, liveT: 0, liveMeta: null, parts: {}, base: null, q: Promise.resolve(), live: null, force: false };
+  const st = { peer: false, muteOpen: false, muteV: 0, lastLocalV: 0, liveT: 0, liveMeta: null, parts: {}, base: null, q: Promise.resolve(), live: null, force: false, rem: false };
+  let remote = null; const CODE = lsGet('ep:code') || '2403';
   const dev = lsGet('ep:dev') || (() => { const d = Math.random().toString(36).slice(2) + Date.now().toString(36); lsSet('ep:dev', d); return d; })();
   const pdfPanes = () => S.panes.filter(p => p.kind === 'pdf' && p.bytes);
   const paneBy = did => S.panes.find(p => p.did === did);
@@ -24,14 +27,14 @@ export function initMirror(X) {
 
   /* ---------- النقل ---------- */
   let emit;
-  if (desk) emit = m => { if (st.peer) window.epMirror.send(m); };
+  if (desk) emit = m => { if (!st.peer) return; if (st.rem) remote.send(m); else window.epMirror.send(m); };
   else {
     st.post = async (m, tmo = 4000) => {
       const r = await CapacitorHttp.post({ url: st.base + '/m', headers: { 'Content-Type': 'application/json' }, data: { ...m, dev }, connectTimeout: tmo, readTimeout: 70000 });
       if (r.status !== 200) throw new Error('http ' + r.status);
       return typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
     };
-    emit = m => { if (!st.peer) return; st.q = st.q.then(() => st.post(m, 6000)).catch(() => { }); };
+    emit = m => { if (!st.peer) return; if (st.rem) { remote.send(m); return; } st.q = st.q.then(() => st.post(m, 6000)).catch(() => { }); };
   }
 
   /* ---------- هوية الملف ---------- */
@@ -78,6 +81,8 @@ export function initMirror(X) {
   /* ---------- استقبال ---------- */
   const okDevs = () => { try { return JSON.parse(lsGet('ep:mirok') || '[]'); } catch (e) { return []; } };
   async function handle(m) {
+    if (m.t === 'hi' && m.rem) { if (!m.ack && remote) remote.send({ t: 'hi', rem: 1, ack: 1 }); return { ok: true }; }
+    if (m.t === 'ka') return { ok: true };
     if (m.t === 'hi') {
       if (desk && !okDevs().includes(m.dev)) {
         if (!confirm('الموبايل «' + (m.name || 'جهاز') + '» عاوز يتوصّل بالبرنامج ده (ميرور وحفظ على الاتنين). تسمح؟')) return { ok: false, deny: true };
@@ -133,13 +138,24 @@ export function initMirror(X) {
 
   /* ---------- لما الطرف التاني يتوصّل / يفصل ---------- */
   function connected(on) {
-    if (on === st.peer) return; st.peer = on;
+    if (on === st.peer) return; st.peer = on; if (!on) st.rem = false;
     const b = document.querySelector(desk ? '#bmi small' : '#bmr small');
     const lk = document.querySelector('#blk'); if (lk) { lk.classList.toggle('on', on); lk.classList.remove('sr'); lk.title = on ? 'متصل — الشغل بيتحفظ على الاتنين' : 'اضغط للربط'; }
     if (b) b.textContent = on ? (desk ? 'الموبايل: متصل ✓' : 'اللابتوب: متصل ✓') : (desk ? 'ربط الموبايل' : 'ميرور اللابتوب');
     if (on) { toast(desk ? '📱 الموبايل اتوصّل — الشغل بيتحفظ على الاتنين' : '📺 اتوصّل باللابتوب — الشغل بيتحفظ على الاتنين'); pdfPanes().forEach(offer); }
     else { toast('انفصل الاتصال بالجهاز التاني'); S.panes.forEach(p => { p.sh = false; }); }
   }
+  /* ---------- ربط بالرقم (2403) عبر الإنترنت ---------- */
+  remote = createRemote({ dev, code: CODE, onMsg: m => safe(m), onSeen() { if (!st.peer) { st.rem = true; connected(true); } }, onLost() { if (st.rem) { st.rem = false; connected(false); } } });
+  const lanUp = () => st.peer && !st.rem;
+  async function ensureLink(ask) {
+    if (hasLink()) return true; if (!ask) return false;
+    const t = prompt('للربط بالرقم ' + CODE + ' من غير نفس الواي فاي: الصق مفتاح GitHub مرة واحدة (نفس اللي في إعدادات «مشاريعي»):', ''); if (!t || !t.trim()) return false;
+    try { await link(t); return true; } catch (e) { toast('❌ ' + e.message); return false; }
+  }
+  async function startRemote(ask) { if (lanUp()) return false; if (!(await ensureLink(ask))) return false; remote.start(); return true; }
+  setInterval(() => { if (lanUp()) { if (remote.on) remote.stop(); } else if (!remote.on && hasLink()) remote.start(); }, 8000);
+  setTimeout(() => startRemote(false), 6000);
   const common = {
     on: true, available: true, opened: p => { if (!st.muteOpen) offer(p); }, sync, view, live,
     liveEnd() { st.liveMeta = null; },
@@ -149,8 +165,8 @@ export function initMirror(X) {
 
   /* ============ لابتوب ============ */
   if (desk) {
-    window.epMirror.on(safe); window.epMirror.peers(n => connected(n > 0));
-    return { ...common, desk: true, async info() { return await window.epMirror.info(); } };
+    window.epMirror.on(safe); window.epMirror.peers(n => { if (n > 0) { st.rem = false; connected(true); } else if (!st.rem) connected(false); });
+    return { ...common, desk: true, async info() { startRemote(true); return await window.epMirror.info(); }, code: CODE };
   }
 
   /* ============ موبايل: اكتشاف تلقائي + استماع ============ */
@@ -207,9 +223,8 @@ export function initMirror(X) {
           if (!ip) { const l1 = document.querySelector('#blk'); if (l1) l1.classList.remove('sr'); }
           if (ip && await hello(ip)) { connected(true); await pollLoop(); }
           else if (force) {
-            const t = prompt('ما لقيتش اللابتوب لوحدي. افتح Engineer Pen على اللابتوب (زر «📱 ربط الموبايل») واكتب الرقم اللي هيظهرلك:', lsGet('ep:lap') || '');
             const lk0 = document.querySelector('#blk'); if (lk0) lk0.classList.remove('sr');
-            if (t && t.trim()) { const ip2 = t.trim(); if (await ping(ip2, 2500) && await hello(ip2)) { connected(true); await pollLoop(); } else toast('مش واصل للابتوب على ' + ip2); }
+            if (await startRemote(true)) { toast('🔢 بدوّر على اللابتوب بالرقم ' + CODE + ' (لازم البرنامج مفتوح عليه ومربوط)'); await sleep(8000); } else toast('مش لاقي اللابتوب على الشبكة');
           }
         }
         for (let i = 0; i < (st.peer ? 1 : 12) && !st.force; i++) await sleep(500);

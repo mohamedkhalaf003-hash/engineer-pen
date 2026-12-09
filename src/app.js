@@ -513,7 +513,7 @@ document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
   if (a === 'itbig' || a === 'itsmall' || a === 'itedit' || a === 'itdel') itemAct(a);
   if (a === 'open') fileIn.click();
   if (a === 'mirror' || a === 'link') { if (MIR.toggle) MIR.toggle(b); else if (MIR.info) document.querySelector('[data-a=mirinfo]').click(); }
-  if (a === 'mirinfo') MIR.info && MIR.info().then(ips => alert('الموبايل بيتوصّل لوحده لما يبقى على نفس الواي فاي (أو تيذرنج USB / بلوتوث) والبرنامج مفتوح عليه.\n\nلو ما اتوصّلش، اكتب الرقم ده في الموبايل لما يسأل:\n\n' + (ips.length ? ips.join('\n') : 'مفيش شبكة') + '\n\nأي PDF تفتحه أو تخطط عليه في واحد يظهر ويتحفظ في الاتنين.'));
+  if (a === 'mirinfo') MIR.info && MIR.info().then(ips => alert('الربط تلقائي: لو الاتنين على نفس الواي فاي (أو تيذرنج USB) بيتوصّلوا لوحدهم.\n\nولو مش شايفين بعض: افتح البرنامج على الجهازين وهيتربطوا بالرقم ' + MIR.code + ' عن طريق الإنترنت (لازم مفتاح GitHub يتحط مرة واحدة على كل جهاز، نفس اللي في إعدادات «مشاريعي»).\n\n' + (ips.length ? 'عنوان اللابتوب على الشبكة: ' + ips.join(' , ') : 'مفيش شبكة محلية') + '\n\nأي PDF تفتحه أو تخطط عليه في واحد يظهر ويتحفظ في الاتنين.'));
   if (a === 'draft') addPane('draft', 'مسودة', [{ w: A4[0], h: A4[1], strokes: [] }]);
   if (a === 'nb') addPane('nb', 'نوت بوك', [{ w: A4[0], h: A4[1], strokes: [] }]);
   if (a === 'finger') { S.finger = !S.finger; b.querySelector('small').textContent = 'الكتابة بالإصبع: ' + (S.finger ? 'نعم' : 'لا'); b.classList.toggle('on', S.finger); try { localStorage.setItem('ep:finger', S.finger ? '1' : '0'); } catch (e) { } toast(S.finger ? 'تمام — اكتب بإصبعك أو بالقلم. للتمرير والتكبير استخدم إصبعين.' : 'القلم بس هو اللي بيكتب، والإصبع للتمرير.'); }
