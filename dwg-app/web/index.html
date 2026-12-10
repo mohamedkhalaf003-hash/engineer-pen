@@ -11,22 +11,27 @@ label.o{display:flex;align-items:center;gap:10px;padding:9px 6px;font-size:16px;
 label.o small{color:#8aa0bb;font-size:12px;margin-right:auto}
 #go{width:100%;margin-top:14px;padding:15px;border:0;border-radius:14px;background:#2563eb;color:#fff;font-size:18px;font-weight:700}#go:disabled{background:#2a3b55;color:#7e90a8}
 #log{margin-top:12px;font-size:14px;color:#cfe0f5;min-height:20px}
+.it{position:relative;background:#12304f;border-radius:12px;padding:10px 12px;margin-top:8px}.it.err{background:#3b1d24}.it.run{outline:2px solid #2563eb}.it .h{display:flex;gap:10px;align-items:flex-start}.it b{display:block;font-size:15px;word-break:break-all}.it small{color:#9fb3cc;font-size:12px}.it .o{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.it .ic{font-size:18px}.it .x{position:absolute;left:8px;top:8px;background:none;border:0;color:#9fb3cc;font-size:16px}
+#cnt{margin-top:12px;color:#9fd0ff;font-size:14px}#bar{height:6px;background:#1c3555;border-radius:4px;margin-top:6px;overflow:hidden}#pb{display:block;height:100%;width:0;background:#16a34a;transition:.3s}#stp{width:100%;margin-top:8px;padding:11px;border:0;border-radius:12px;background:#b45309;color:#fff;font-size:16px}
 .res{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#12304f;border-radius:12px;padding:10px 12px;margin-top:8px}
 .res b{display:block;font-size:15px;word-break:break-all}.res small{color:#8aa0bb}.b{border:0;border-radius:10px;background:#16a34a;color:#fff;padding:10px 14px;font-size:15px}
 .l{margin-top:16px;display:flex;gap:8px}.l button{flex:1;background:#1c3555;color:#cfe0f5;border:0;border-radius:10px;padding:10px;font-size:14px}
 .note{margin-top:14px;font-size:12px;color:#7e90a8;line-height:1.7}
 #toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,30px);background:#000d;color:#fff;padding:10px 16px;border-radius:12px;opacity:0;transition:.25s;pointer-events:none;max-width:90%}#toast.show{opacity:1;transform:translate(-50%,0)}
 </style></head><body><main>
-<h1>تحويل الأوتوكاد</h1><p class="s">ارفع ملف DWG واختار تطلّع DXF أو DGN. التحويل بيحصل على جهازك، من غير نت.</p>
-<div id="drop"><b>📐 اضغط هنا أو اسحب الملف</b><span id="fname">ملف DWG (أو DXF لو عاوز DGN بس)</span></div>
-<input id="file" type="file" accept=".dwg,.dxf,application/acad,image/vnd.dwg,application/octet-stream" hidden>
+<h1>تحويل الأوتوكاد</h1><p class="s">ارفع ملف DWG أو عشرات الملفات مرة واحدة، واختار تطلّع DXF أو DGN. التحويل بيحصل على جهازك، من غير نت.</p>
+<div id="drop"><b>📐 اضغط هنا أو اسحب الملفات (أو فولدر كامل)</b><span id="fname">DWG — أو DXF لو عاوز DGN بس</span></div>
+<input id="file" type="file" multiple accept=".dwg,.dxf,application/acad,image/vnd.dwg,application/octet-stream" hidden>
 <div class="box"><h2>عاوز تطلّع إيه؟</h2>
 <label class="o"><input type="checkbox" name="fmt" value="dxf" checked> DXF <small>أوتوكاد مفتوح — الأدق</small></label>
 <label class="o"><input type="checkbox" name="fmt" value="dgn"> DGN <small>مايكروستيشن (إصدار V7)</small></label>
 <label class="o"><input type="checkbox" id="d3"> رسم 3D لـDGN <small>سيب فاضي للرسم المسطّح</small></label>
 <div id="hintdxf" class="note" hidden>الملف ده DXF أصلًا، فهيتحوّل لـDGN بس.</div></div>
-<button id="go" disabled>حوّل</button><div id="log">اختار ملف الأول.</div>
-<div id="out"></div>
-<div class="l"><button id="openf">📁 فتح فولدر الملفات المحوّلة</button></div>
+<input id="dir" type="file" webkitdirectory hidden>
+<div class="l"><button id="dirb" hidden>📂 اختيار فولدر</button><button id="clr">🗑 مسح القايمة</button></div>
+<div id="cnt"></div><div id="bar"><i id="pb"></i></div>
+<button id="go" disabled>حوّل الكل</button><button id="stp" hidden>⏹ إيقاف</button><div id="log">اختار ملفات الأول.</div>
+<div id="q"></div>
+<div class="l" style="margin-top:12px"><button id="openf">📁 فتح فولدر الملفات المحوّلة</button></div>
 <p class="note">ملحوظة: DGN اللي بيطلع إصدار V7 القديم (بيتفتح في مايكروستيشن). الألوان والطبقات والخطوط بتتنقل، لكن النصوص والتهشير والبلوكات والأبعاد ممكن تتبسّط. الأدق دايمًا DXF.</p>
 </main><div id="toast"></div><script type="module" src="./app.js"></script></body></html>
