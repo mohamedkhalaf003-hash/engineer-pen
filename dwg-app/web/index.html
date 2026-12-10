@@ -13,6 +13,7 @@ label.o small{color:#8aa0bb;font-size:12px;margin-right:auto}
 #log{margin-top:12px;font-size:14px;color:#cfe0f5;min-height:20px}
 .it{position:relative;background:#12304f;border-radius:12px;padding:10px 12px;margin-top:8px}.it.err{background:#3b1d24}.it.run{outline:2px solid #2563eb}.it .h{display:flex;gap:10px;align-items:flex-start}.it b{display:block;font-size:15px;word-break:break-all}.it small{color:#9fb3cc;font-size:12px}.it .o{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.it .ic{font-size:18px}.it .x{position:absolute;left:8px;top:8px;background:none;border:0;color:#9fb3cc;font-size:16px}
 #cnt{margin-top:12px;color:#9fd0ff;font-size:14px}#bar{height:6px;background:#1c3555;border-radius:4px;margin-top:6px;overflow:hidden}#pb{display:block;height:100%;width:0;background:#16a34a;transition:.3s}#stp{width:100%;margin-top:8px;padding:11px;border:0;border-radius:12px;background:#b45309;color:#fff;font-size:16px}
+#ver{margin-right:auto;background:#0b1a2e;color:#e8eef7;border:1px solid #3b6aa8;border-radius:8px;padding:6px;max-width:60%;font-size:13px}.ob{display:flex;gap:4px}.b.s{background:#1c3555;padding:10px 12px}#qh{margin-top:10px}#dlall{width:100%;padding:13px;border:0;border-radius:12px;background:#16a34a;color:#fff;font-size:16px;font-weight:700}
 .res{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#12304f;border-radius:12px;padding:10px 12px;margin-top:8px}
 .res b{display:block;font-size:15px;word-break:break-all}.res small{color:#8aa0bb}.b{border:0;border-radius:10px;background:#16a34a;color:#fff;padding:10px 14px;font-size:15px}
 .l{margin-top:16px;display:flex;gap:8px}.l button{flex:1;background:#1c3555;color:#cfe0f5;border:0;border-radius:10px;padding:10px;font-size:14px}
@@ -23,7 +24,8 @@ label.o small{color:#8aa0bb;font-size:12px;margin-right:auto}
 <div id="drop"><b>📐 اضغط هنا أو اسحب الملفات (أو فولدر كامل)</b><span id="fname">DWG — أو DXF لو عاوز DGN بس</span></div>
 <input id="file" type="file" multiple hidden>
 <div class="box"><h2>عاوز تطلّع إيه؟</h2>
-<label class="o"><input type="checkbox" name="fmt" value="dxf" checked> DXF <small>أوتوكاد مفتوح — الأدق</small></label>
+<label class="o"><input type="checkbox" name="fmt" value="dxf" checked> DXF <small>أوتوكاد — الأدق</small></label>
+<label class="o">إصدار الـDXF <select id="ver"><option value="2013" selected>2013 (يفتح في 2013 / 2014 / 2015 / 2016 / 2017)</option><option value="2010">2010 (يفتح في 2010 / 2011 / 2012)</option><option value="2007">2007 (يفتح في 2007 / 2008 / 2009)</option></select></label>
 <label class="o"><input type="checkbox" name="fmt" value="dgn"> DGN <small>مايكروستيشن (إصدار V7)</small></label>
 <label class="o"><input type="checkbox" id="d3"> رسم 3D لـDGN <small>سيب فاضي للرسم المسطّح</small></label>
 <div id="hintdxf" class="note" hidden>الملف ده DXF أصلًا، فهيتحوّل لـDGN بس.</div></div>
@@ -31,6 +33,7 @@ label.o small{color:#8aa0bb;font-size:12px;margin-right:auto}
 <div class="l"><button id="dirb" hidden>📂 اختيار فولدر</button><button id="clr">🗑 مسح القايمة</button></div>
 <div id="cnt"></div><div id="bar"><i id="pb"></i></div>
 <button id="go" disabled>حوّل الكل</button><button id="stp" hidden>⏹ إيقاف</button><div id="log">اختار ملفات الأول.</div>
+<div id="qh"><button id="dlall" title="تنزيل كل الملفات اللي اتحوّلت في مكان تختاره">⬇ تنزيل الكل</button></div>
 <div id="q"></div>
 <div class="l" style="margin-top:12px"><button id="openf">📁 فتح فولدر الملفات المحوّلة</button></div>
 <p class="note">ملحوظة: DGN اللي بيطلع إصدار V7 القديم (بيتفتح في مايكروستيشن). الألوان والطبقات والخطوط بتتنقل، لكن النصوص والتهشير والبلوكات والأبعاد ممكن تتبسّط. الأدق دايمًا DXF.</p>

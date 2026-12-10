@@ -11,12 +11,12 @@ const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0');
 /* ---------- المحركات ---------- */
 function dwgWorker() {
   if (W) return W; W = new Worker('./worker.js', { type: 'module' });
-  W.onmessage = e => { const w = wait[e.data.id]; if (w) { delete wait[e.data.id]; e.data.ok ? w.res(e.data.bytes) : w.rej(new Error(e.data.err)); } };
+  W.onmessage = e => { const w = wait[e.data.id]; if (w) { delete wait[e.data.id]; e.data.ok ? w.res(e.data) : w.rej(new Error(e.data.err)); } };
   W.onerror = () => { for (const k in wait) { wait[k].rej(new Error('تعذر تشغيل محرك DWG (الملف كبير أو الذاكرة خلصت)')); delete wait[k]; } try { W.terminate(); } catch (e) { } W = null; };
   return W;
 }
 const endWorker = () => { if (W) { try { W.terminate(); } catch (e) { } W = null; } };
-const toDxf = buf => new Promise((res, rej) => { const id = ++wseq; wait[id] = { res, rej }; dwgWorker().postMessage({ id, buf }, [buf]); });
+const toDxf = (buf, target, mode) => new Promise((res, rej) => { const id = ++wseq; wait[id] = { res, rej }; dwgWorker().postMessage({ id, buf, target, mode }, [buf]); });
 const loadScript = src => new Promise((res, rej) => { if (window.initGdalJs) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('تعذر تحميل محرك DGN')); document.head.appendChild(s); });
 async function gdal(fresh) {
   if (fresh && G) { try { G.terminate(); } catch (e) { } G = null; gUses = 0; }
@@ -51,6 +51,38 @@ async function download(o) {
   if (!(await share(o.name, bytes))) saveBlob(o.name, bytes);
 }
 
+async function openOut(o) {
+  if (window.dwgDesk && o.rel) { const r = await window.dwgDesk.open(o.rel); if (r) toast('مفيش برنامج مرتبط بالامتداد ده: ' + r); return; }
+  await download(o);
+}
+/* تنزيل الكل: لابتوب = تختار فولدر وبيتنسخوا فيه | جوال/متصفح = ملف ZIP واحد */
+const crcT = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = crcT[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zip(files) {
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0; const d = new Date(), dt = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)), dd = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate());
+  for (const f of files) {
+    const nm = enc.encode(f.name), c = crc32(f.bytes), h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x800, true); h.setUint16(10, dt, true); h.setUint16(12, dd, true); h.setUint32(14, c, true); h.setUint32(18, f.bytes.length, true); h.setUint32(22, f.bytes.length, true); h.setUint16(26, nm.length, true);
+    parts.push(new Uint8Array(h.buffer), nm, f.bytes);
+    const e = new DataView(new ArrayBuffer(46)); e.setUint32(0, 0x02014b50, true); e.setUint16(4, 20, true); e.setUint16(6, 20, true); e.setUint16(8, 0x800, true); e.setUint16(12, dt, true); e.setUint16(14, dd, true); e.setUint32(16, c, true); e.setUint32(20, f.bytes.length, true); e.setUint32(24, f.bytes.length, true); e.setUint16(28, nm.length, true); e.setUint32(42, off, true);
+    cen.push(new Uint8Array(e.buffer), nm); off += 30 + nm.length + f.bytes.length;
+  }
+  const cs = cen.reduce((a, x) => a + x.length, 0), z = new DataView(new ArrayBuffer(22)); z.setUint32(0, 0x06054b50, true); z.setUint16(8, files.length, true); z.setUint16(10, files.length, true); z.setUint32(12, cs, true); z.setUint32(16, off, true);
+  return new Blob([...parts, ...cen, new Uint8Array(z.buffer)]);
+}
+async function downloadAll() {
+  const outs = items.flatMap(i => i.out || []); if (!outs.length) { toast('مفيش ملفات متحوّلة لسه'); return; }
+  try {
+    if (window.dwgDesk && outs.every(o => o.rel)) { const r = await window.dwgDesk.exportAll(outs.map(o => o.rel)); if (r && r.dest) toast('✔ اتنسخ ' + r.n + ' ملف إلى ' + r.dest); return; }
+    if (window.showDirectoryPicker) {
+      const dir = await window.showDirectoryPicker({ mode: 'readwrite' }); let n = 0;
+      for (const o of outs) { let bytes = o.bytes; if (!bytes && o.rel) { const ab = await AF.read(o.rel); if (ab) bytes = new Uint8Array(ab); } if (!bytes) continue; const fh = await dir.getFileHandle(o.name, { create: true }), w = await fh.createWritable(); await w.write(bytes); await w.close(); n++; }
+      toast('✔ اتحفظ ' + n + ' ملف'); return;
+    }
+    toast('بجهّز ملف ZIP…'); const files = []; for (const o of outs) { let bytes = o.bytes; if (!bytes && o.rel) { const ab = await AF.read(o.rel); if (ab) bytes = new Uint8Array(ab); } if (bytes) files.push({ name: o.name, bytes }); }
+    const blob = zip(files), name = 'تحويل-الأوتوكاد-' + stamp() + '.zip', u8 = new Uint8Array(await blob.arrayBuffer());
+    if (!(await share(name, u8))) saveBlob(name, u8);
+  } catch (e) { if (e && e.name !== 'AbortError') toast('❌ ' + (e.message || e)); }
+}
 /* ---------- القايمة ---------- */
 function draw() {
   const q = $('#q'); q.innerHTML = '';
@@ -59,9 +91,9 @@ function draw() {
     const ic = { wait: '⏳', run: '⚙️', ok: '✅', err: '❌' }[it.st];
     d.innerHTML = '<div class="h"><span class="ic"></span><div><b></b><small></small></div></div><div class="o"></div>';
     d.querySelector('.ic').textContent = ic; d.querySelector('b').textContent = it.file.name;
-    d.querySelector('small').textContent = human(it.file.size) + (it.st === 'err' ? ' — ' + it.err : it.st === 'run' ? ' — ' + (it.msg || 'بيتحوّل…') : '');
+    d.querySelector('small').textContent = human(it.file.size) + (it.st === 'err' ? ' — ' + it.err : it.st === 'run' ? ' — ' + (it.msg || 'بيتحوّل…') : it.ver ? ' — ' + it.ver : '');
     const o = d.querySelector('.o');
-    (it.out || []).forEach(x => { const b = document.createElement('button'); b.className = 'b'; b.textContent = '💾 ' + x.name + ' (' + human(x.size) + ')'; b.onclick = () => download(x); o.appendChild(b); });
+    (it.out || []).forEach(x => { const w = document.createElement('span'); w.className = 'ob'; const a = document.createElement('button'); a.className = 'b'; a.textContent = '▶ ' + x.name; a.title = 'فتح بالأوتوكاد'; a.onclick = () => openOut(x); const b = document.createElement('button'); b.className = 'b s'; b.textContent = '💾'; b.title = 'حفظ ' + human(x.size); b.onclick = () => download(x); w.append(a, b); o.appendChild(w); });
     if (it.st === 'wait' && !busy) { const r = document.createElement('button'); r.className = 'x'; r.textContent = '✕'; r.onclick = () => { items.splice(i, 1); draw(); sum(); }; d.appendChild(r); }
     q.appendChild(d);
   });
@@ -81,22 +113,24 @@ function add(files) {
 }
 
 /* ---------- التحويل ---------- */
-async function one(it, want, threeD, folder) {
+async function one(it, want, threeD, folder, ver) {
   const base = baseName(it.file.name), isDxf = /\.dxf$/i.test(it.file.name), big = it.file.size > 25e6;
-  it.msg = 'قراءة الملف'; draw(); const src = await it.file.arrayBuffer(); let dxf;
-  if (isDxf) dxf = new Uint8Array(src); else { it.msg = 'DWG → DXF'; draw(); try { dxf = new Uint8Array(await toDxf(src)); } finally { endWorker(); } }
+  it.msg = 'قراءة الملف'; draw(); const src = await it.file.arrayBuffer(); let dxf, info;
+  it.msg = isDxf ? 'تظبيط الـDXF' : 'DWG → DXF'; draw();
+  try { const r = await toDxf(src, ver, isDxf ? 'fix' : 'dwg'); dxf = new Uint8Array(r.bytes); info = r.info; } finally { endWorker(); }
+  it.ver = 'DXF ' + info.out + (info.src !== info.out ? ' (الأصل ' + info.src + ')' : '');
   const put = async (name, bytes) => { const rel = folder + '/' + name, saved = await AF.write(rel, bytes); it.out.push({ name, size: bytes.length, rel: saved ? rel : null, bytes: saved ? null : bytes }); };
-  if (want.includes('dxf') && !isDxf) await put(base + '.dxf', dxf);
+  if (want.includes('dxf')) await put(base + (isDxf ? '_' + info.out : '') + '.dxf', dxf);
   if (want.includes('dgn')) { it.msg = 'DXF → DGN'; draw(); const dgn = await toDgn(dxf, base, threeD, big); await put(base + '.dgn', dgn); }
 }
 async function go() {
-  if (busy) return; const want = [...document.querySelectorAll('input[name=fmt]:checked')].map(x => x.value), threeD = $('#d3').checked;
+  if (busy) return; const want = [...document.querySelectorAll('input[name=fmt]:checked')].map(x => x.value), threeD = $('#d3').checked, ver = +$('#ver').value;
   if (!want.length) { toast('اختار DXF أو DGN (أو الاتنين)'); return; }
   busy = true; stop = false; const folder = stamp(), t0 = Date.now(); await AF.init(toast).catch(() => { });
   const todo = items.filter(x => x.st === 'wait'); let ok = 0, bad = 0;
   for (let i = 0; i < todo.length; i++) {
     if (stop) break; const it = todo[i]; it.st = 'run'; it.out = []; log('(' + (i + 1) + ' / ' + todo.length + ') ' + it.file.name); draw(); sum();
-    try { await one(it, want, threeD, folder); it.st = 'ok'; ok++; } catch (e) { it.st = 'err'; it.err = e.message || String(e); bad++; }
+    try { await one(it, want, threeD, folder, ver); it.st = 'ok'; ok++; } catch (e) { it.st = 'err'; it.err = e.message || String(e); bad++; }
     it.msg = ''; draw(); sum();
   }
   busy = false; items.filter(x => x.st === 'run').forEach(x => x.st = 'wait'); draw(); sum();
@@ -121,7 +155,7 @@ addEventListener('drop', async e => {
 });
 $('#go').onclick = go; $('#stp').onclick = () => { stop = true; log('بوقف بعد الملف الحالي…'); };
 $('#clr').onclick = () => { items = []; draw(); sum(); log('اختار ملفات الأول.'); };
-$('#openf').onclick = () => AF.open();
+$('#openf').onclick = () => AF.open(); $('#dlall').onclick = downloadAll;
 $('#dirb').onclick = () => $('#dir').click();
 if (!window.Capacitor || !(window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) $('#dirb').hidden = false;
 AF.init && AF.init(toast).catch(() => { }); draw(); sum();

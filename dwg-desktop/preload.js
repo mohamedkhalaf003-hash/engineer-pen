@@ -6,3 +6,5 @@
     read: (r, rel) => __i('af:read', r, rel), open: r => __i('af:open', r)
   });
 }
+
+{ const { contextBridge: __c, ipcRenderer: __i } = require('electron'); __c.exposeInMainWorld('dwgDesk', { open: rel => __i.invoke('dwg:open', rel), exportAll: rels => __i.invoke('dwg:export', rels) }); }
