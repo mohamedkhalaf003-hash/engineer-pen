@@ -529,6 +529,17 @@ document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
 });
 window.addEventListener('resize', () => S.panes.forEach(p => { fit(p); p.pages.forEach(g => g.dirty = true); renderVisible(p); }));
 window.addEventListener('beforeunload', persist);
+/* حفظ فوري لما التطبيق يروح للخلفية (أندرويد مش بيطلق beforeunload) */
+document.addEventListener('visibilitychange', () => { if (document.hidden && READY) { clearTimeout(saveT); persist(); } });
+/* اختصارات الكيبورد على اللابتوب — بـe.code عشان تشتغل والكيبورد عربي */
+document.addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return;
+  const c = e.ctrlKey || e.metaKey;
+  if (c && e.code === 'KeyZ') { e.preventDefault(); undo(); }
+  else if (c && e.code === 'KeyS') { e.preventDefault(); savePane(false); }
+  else if (c && e.code === 'KeyO') { e.preventDefault(); fileIn.click(); }
+  else if (e.key === 'Delete' && S.sel && S.sel.g.strokes.includes(S.sel.s)) itemAct('itdel');
+});
 
 /* ---------- Restore ---------- */
 async function checkUpdate() {
