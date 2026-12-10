@@ -36,6 +36,15 @@ async function toDgn(dxfBytes, name, threeD, big) {
   return bytes;
 }
 
+async function toSafeDxf(dxfBytes, name, big) {
+  const g = await gdal(big || gUses >= 6); gUses++;
+  const src = new File([dxfBytes], name + '.dxf'), r = await g.open([src]); const ds = r.datasets.find(d => /\.dxf$/i.test(d.path));
+  if (!ds) throw new Error('GDAL ما قدرش يفتح الـDXF');
+  let bytes; try { const out = await g.ogr2ogr(ds, ['-f', 'DXF', '-skipfailures'], name + '_safe'); bytes = await g.getFileBytes(out); } finally { try { await g.close(ds); } catch (e) { } }
+  if (!bytes || bytes.length < 100) throw new Error('التحويل لـDXF الآمن طلع فاضي');
+  return bytes;
+}
+
 /* ---------- حفظ وتنزيل ---------- */
 function saveBlob(name, bytes) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes])); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); }
 async function share(name, bytes) {
@@ -121,6 +130,7 @@ async function one(it, want, threeD, folder, ver) {
   it.ver = 'DXF ' + info.out + (info.src !== info.out ? ' (الأصل ' + info.src + ')' : '');
   const put = async (name, bytes) => { const rel = folder + '/' + name, saved = await AF.write(rel, bytes); it.out.push({ name, size: bytes.length, rel: saved ? rel : null, bytes: saved ? null : bytes }); };
   if (want.includes('dxf')) await put(base + (isDxf ? '_' + info.out : '') + '.dxf', dxf);
+  if (want.includes('dxfs')) { it.msg = 'DXF آمن'; draw(); const sd = await toSafeDxf(dxf, base, big); await put(base + '_safe.dxf', sd); }
   if (want.includes('dgn')) { it.msg = 'DXF → DGN'; draw(); const dgn = await toDgn(dxf, base, threeD, big); await put(base + '.dgn', dgn); }
 }
 async function go() {
