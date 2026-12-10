@@ -1,0 +1,54 @@
+{
+  "name": "dwg-desktop",
+  "productName": "تحويل الأوتوكاد",
+  "version": "1.0.0",
+  "private": true,
+  "main": "main.js",
+  "description": "تحويل DWG إلى DXF وDGN",
+  "author": "Mohamed Khalaf",
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.mohamed.dwgconv.desktop",
+    "productName": "DwgConverter",
+    "files": [
+      "afdesk.js",
+      "preload.js",
+      "main.js",
+      "app/**/*"
+    ],
+    "icon": "icon.png",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "artifactName": "DwgConverter-Setup.exe",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "تحويل الأوتوكاد"
+    },
+    "portable": {
+      "artifactName": "DwgConverter-Portable.exe"
+    }
+  }
+}

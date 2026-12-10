@@ -1,0 +1,37 @@
+name: Build DwgConverter Desktop (Windows)
+on:
+  push:
+    branches: [main]
+    paths: ['dwg-desktop/**', 'dwg-app/web/**', '.github/workflows/dwg-desktop.yml']
+  workflow_dispatch: {}
+permissions:
+  contents: write
+defaults:
+  run:
+    working-directory: dwg-desktop
+jobs:
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - shell: bash
+        run: |
+          mkdir app
+          cp -r ../dwg-app/web/* app/
+          echo '{"v":${{ github.run_number }}}' > app/version.json
+      - run: npm install
+      - run: npx electron-builder --win nsis portable --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DwgConverter-exe
+          path: dwg-desktop/dist/*.exe
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "dwg-desktop-v1.${{ github.run_number }}" dist/DwgConverter-Setup.exe dist/DwgConverter-Portable.exe --title "DwgConverter Desktop v1.${{ github.run_number }}" --notes "تحويل الأوتوكاد للكمبيوتر (Windows)" --latest=false
