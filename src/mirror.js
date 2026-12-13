@@ -1,7 +1,7 @@
 /* مزامنة الموبايل ↔ اللابتوب تلقائياً: أي PDF يتفتح أو يتخطط على واحد يظهر ويتحفظ على التاني */
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { createRemote } from './mirrorremote.js';
-import { hasLink, link } from './rsync.js';
+import { hasLink } from './rsync.js';
 
 const PORT = 47840;
 const PREFIXES = ['192.168.0', '192.168.1', '192.168.43', '192.168.42', '192.168.44', '192.168.137', '192.168.2', '192.168.8', '192.168.100', '172.20.10', '10.0.0', '10.0.1', '192.168.4', '192.168.3'];
@@ -149,9 +149,7 @@ export function initMirror(X) {
   remote = createRemote({ dev, code: CODE, onMsg: m => safe(m), onSeen() { if (!st.peer) { st.rem = true; connected(true); } }, onLost() { if (st.rem) { st.rem = false; connected(false); } } });
   const lanUp = () => st.peer && !st.rem;
   async function ensureLink(ask) {
-    if (hasLink()) return true; if (!ask) return false;
-    const t = prompt('للربط بالرقم ' + CODE + ' من غير نفس الواي فاي: الصق مفتاح GitHub مرة واحدة (نفس اللي في إعدادات «مشاريعي»):', ''); if (!t || !t.trim()) return false;
-    try { await link(t); return true; } catch (e) { toast('❌ ' + e.message); return false; }
+    return hasLink();
   }
   async function startRemote(ask) { if (lanUp()) return false; if (!(await ensureLink(ask))) return false; remote.start(); return true; }
   setInterval(() => { if (lanUp()) { if (remote.on) remote.stop(); } else if (!remote.on && hasLink()) remote.start(); }, 8000);
@@ -166,13 +164,19 @@ export function initMirror(X) {
   /* ============ لابتوب ============ */
   if (desk) {
     window.epMirror.on(safe); window.epMirror.peers(n => { if (n > 0) { st.rem = false; connected(true); } else if (!st.rem) connected(false); });
-    return { ...common, desk: true, async info() { startRemote(true); return await window.epMirror.info(); }, code: CODE };
+    return { ...common, desk: true, async info() { return await window.epMirror.info(); }, code: CODE };
   }
 
   /* ============ موبايل: اكتشاف تلقائي + استماع ============ */
   const ping = async (ip, tmo = 700) => {
     try { const r = await CapacitorHttp.get({ url: 'http://' + ip + ':' + PORT + '/ping', connectTimeout: tmo, readTimeout: tmo }); const d = typeof r.data === 'string' ? JSON.parse(r.data) : r.data; return d && d.app === 'ep' ? ip : null; } catch (e) { return null; }
   };
+  /* كل شبكات الموبايل (واي فاي / هوت سبوت / كابل USB) من الجهاز نفسه، وكابل USB أولاً */
+  const NI = typeof window !== 'undefined' && window.Capacitor && window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin('AppFolder') : null;
+  const nets = async () => { try { return NI && NI.netInfo ? (await NI.netInfo()).list || [] : []; } catch (e) { return []; } };
+  const isUsb = n => /rndis|usb|ncm|eth/i.test(n);
+  const prefixesNow = async () => { const l = await nets(); l.sort((a, b) => isUsb(b.n) - isUsb(a.n)); return [...new Set(l.map(x => x.ip.replace(/\.\d+$/, '')))]; };
+  const sig = async () => (await nets()).map(x => x.n + x.ip).sort().join();
   const myPrefix = () => new Promise(res => {
     try {
       const pc = new RTCPeerConnection({ iceServers: [] }); pc.createDataChannel('x'); let done = false;
@@ -193,7 +197,8 @@ export function initMirror(X) {
   async function find(full) {
     const saved = lsGet('ep:lap'); if (saved && await ping(saved, 1500)) return saved;
     if (!full) return null;
-    const mp = await myPrefix(); return await scan((mp ? [mp] : []).concat(PREFIXES.filter(x => x !== mp)));
+    const own = await prefixesNow(); const mp = own.length ? null : await myPrefix();
+    const first = own.concat(mp ? [mp] : []); return await scan(first.concat(PREFIXES.filter(x => !first.includes(x))));
   }
   async function hello(ip) {
     st.base = 'http://' + ip + ':' + PORT;
@@ -211,23 +216,24 @@ export function initMirror(X) {
       } catch (e) { connected(false); return; }
     }
   }
-  let loopOn = false, lastFull = 0;
+  let loopOn = false, lastFull = 0, lastSig = '';
+  setInterval(async () => { const g = await sig(); if (g !== lastSig) { const first = lastSig === ''; lastSig = g; if (!first && !st.peer) { lastFull = 0; st.force = false; st.fast = true; } } }, 2000);
   async function auto() {
     if (loopOn) return; loopOn = true;
     try {
       while (true) {
         const force = st.force; st.force = false;
         if (!st.peer && (force || document.visibilityState === 'visible')) {
-          const full = force || Date.now() - lastFull > 60000; if (full) lastFull = Date.now();
+          const full = force || st.fast || Date.now() - lastFull > 60000; st.fast = false; if (full) lastFull = Date.now();
           const ip = await find(full);
           if (!ip) { const l1 = document.querySelector('#blk'); if (l1) l1.classList.remove('sr'); }
           if (ip && await hello(ip)) { connected(true); await pollLoop(); }
           else if (force) {
             const lk0 = document.querySelector('#blk'); if (lk0) lk0.classList.remove('sr');
-            if (await startRemote(true)) { toast('🔢 بدوّر على اللابتوب بالرقم ' + CODE + ' (لازم البرنامج مفتوح عليه ومربوط)'); await sleep(8000); } else toast('مش لاقي اللابتوب على الشبكة');
+            if (!(await startRemote(false))) toast('مش لاقي اللابتوب — وصّل الكابل وشغّل «مشاركة الإنترنت عبر USB» في الموبايل وافتح البرنامج على اللابتوب');
           }
         }
-        for (let i = 0; i < (st.peer ? 1 : 12) && !st.force; i++) await sleep(500);
+        for (let i = 0; i < (st.peer ? 1 : 12) && !st.force && !st.fast; i++) await sleep(500);
       }
     } finally { loopOn = false; }
   }

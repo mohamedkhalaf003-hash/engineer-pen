@@ -135,4 +135,22 @@ public class AppFolderPlugin extends Plugin {
             sm.requestPinShortcut(si, null); call.resolve();
         } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
     }
+
+    @PluginMethod
+    public void netInfo(PluginCall call) {
+        JSArray out = new JSArray();
+        try {
+            java.util.Enumeration<java.net.NetworkInterface> en = java.net.NetworkInterface.getNetworkInterfaces();
+            while (en != null && en.hasMoreElements()) {
+                java.net.NetworkInterface ni = en.nextElement();
+                if (!ni.isUp() || ni.isLoopback()) continue;
+                for (java.net.InterfaceAddress a : ni.getInterfaceAddresses()) {
+                    if (a.getAddress() instanceof java.net.Inet4Address) {
+                        JSObject o = new JSObject(); o.put("n", ni.getName()); o.put("ip", a.getAddress().getHostAddress()); out.put(o);
+                    }
+                }
+            }
+        } catch (Throwable t) { }
+        JSObject r = new JSObject(); r.put("list", out); call.resolve(r);
+    }
 }
