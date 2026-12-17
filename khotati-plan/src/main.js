@@ -1086,13 +1086,16 @@ ${S.sync ? `<div class="sm">✅ مربوط — أي تغيير يظهر على �
   $('#ex2').onclick = () => out('khotati-daily-' + stamp() + '.csv', csv(), 'text/csv');
   $('#im').onclick = () => $('#fi').click();
   $('#fi').onchange = async e => { try { const j = JSON.parse(await e.target.files[0].text()); for (const k of ['track', 'books', 'series', 'weeks', 'batches', 'ev', 'acts', 'ad']) S[k] = j[k] || {}; if (j.set) S.set = j.set; if (j.custom) S.custom = j.custom; save(); s.hidden = true; toast('تم الاسترجاع'); setTimeout(() => location.reload(), 600); } catch (x) { toast('الملف غير صالح'); } };
-  $('#rs').onclick = () => { if (confirm('مسح كل البيانات؟ لا يمكن التراجع.')) { localStorage.removeItem(KEY); location.reload(); } };
+  $('#rs').onclick = () => { if (confirm('مسح كل البيانات؟ لا يمكن التراجع.\nنصيحة: اعمل «نسخة احتياطية» الأول من نفس الصفحة.')) { localStorage.removeItem(KEY); location.reload(); } };
 }
 render(); sched(true).then(render);
 if (DESK()) { try { DESK().onFired(m => { toast(m); if (/^﷽/.test(m)) playSal(); }); } catch (e) { } setInterval(() => sched(), 300000); }
 else if (!Capacitor.isNativePlatform()) { setInterval(webTick, 15000); webTick(); }
 setInterval(() => { const n = $('#nx'); if (n && tab === 'today' && cur === iso(new Date())) n.innerHTML = nextTxt(); }, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); sched(); syncNow(); locUpdate(); } });
+addEventListener('pagehide', () => { try { persist(); } catch (e) { } });
+addEventListener('offline', () => toast('📴 مفيش إنترنت — خطتي شغالة عادي وبياناتك محفوظة على الجهاز'));
+addEventListener('online', () => { toast('🌐 رجع الاتصال'); try { syncNow(); } catch (e) { } });
 setInterval(() => { const c = $('#lcc'); if (c) c.textContent = clk(); }, 1000); setInterval(() => { if (!document.hidden) locUpdate(); }, 180000); setTimeout(() => locUpdate(), 1500); setTimeout(() => wxUpdate(), 2500); setInterval(() => { if (!document.hidden) wxUpdate(); }, 600000);
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#lcb')) locUpdate(true); });
 syncNow(); setInterval(() => syncNow(), 60000);

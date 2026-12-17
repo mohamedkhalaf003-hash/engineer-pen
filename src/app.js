@@ -531,6 +531,10 @@ window.addEventListener('resize', () => S.panes.forEach(p => { fit(p); p.pages.f
 window.addEventListener('beforeunload', persist);
 /* حفظ فوري لما التطبيق يروح للخلفية (أندرويد مش بيطلق beforeunload) */
 document.addEventListener('visibilitychange', () => { if (document.hidden && READY) { clearTimeout(saveT); persist(); } });
+window.addEventListener('pagehide', () => { if (READY) { clearTimeout(saveT); persist(); } });
+/* تنبيه الاتصال: التطبيق شغال أوفلاين وشغلك محفوظ */
+window.addEventListener('offline', () => toast('📴 مفيش إنترنت — كمّل شغلك عادي، كله محفوظ على الجهاز'));
+window.addEventListener('online', () => toast('🌐 رجع الاتصال بالإنترنت'));
 /* اختصارات الكيبورد على اللابتوب — بـe.code عشان تشتغل والكيبورد عربي */
 document.addEventListener('keydown', e => {
   if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return;
