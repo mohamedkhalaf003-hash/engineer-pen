@@ -4,8 +4,8 @@ const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s +=
 const unb64 = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
 export function appFolder(root, label) {
   const C = typeof window !== 'undefined' ? window.Capacitor : null;
-  const P = C && C.isNativePlatform && C.isNativePlatform() && C.registerPlugin ? C.registerPlugin('AppFolder') : null;
-  const D = typeof window !== 'undefined' ? window.appFolderDesk : null;
+  const P = null; /* فولدر التطبيق اتشال: التطبيق ما بيعملش أي فولدر على الجهاز */
+  const D = null;
   const AF = { root, ok: !!(P || D), native: !!P, desk: !!D, _ready: null };
   AF.access = async () => P ? (await P.access()).granted : !!D;
   AF.request = async () => { if (P) await P.requestAccess(); };

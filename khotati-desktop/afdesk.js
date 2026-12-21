@@ -1,21 +1,14 @@
 /* فولدر التطبيق على سطح مكتب ويندوز (العملية الرئيسية) */
 const fs = require('fs'), path = require('path'), { execFile } = require('child_process');
 const clean = s => String(s).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '').trim() || '_';
-module.exports.register = ({ app, ipcMain, shell, root: ROOTNAME, short: SHORT }) => {
-  const base = root => path.join(app.getPath('desktop'), clean(root));
+module.exports.register = ({ app, ipcMain, shell, root: ROOTNAME, short: SHORT, baseDir }) => {
+  /* مفيش فولدر على سطح المكتب: أي ملفات مؤقتة بتتحط في مكان مخفي */
+  const base = root => path.join(baseDir || path.join(app.getPath('userData'), 'files'), clean(root));
   const safe = (root, rel) => { const b = base(root), f = path.normalize(path.join(b, rel)); return f.startsWith(b + path.sep) || f === b ? f : null; };
   const ensure = root => {
     const b = base(root); fs.mkdirSync(b, { recursive: true });
-    try {
-      const ini = path.join(b, 'desktop.ini');
-      if (!fs.existsSync(ini)) {
-        fs.writeFileSync(ini, '[.ShellClassInfo]\r\nIconResource=' + (process.env.PORTABLE_EXECUTABLE_FILE || process.execPath) + ',0\r\nInfoTip=' + root + '\r\n', 'utf16le');
-        execFile('attrib', ['+s', b], () => { }); execFile('attrib', ['+s', '+h', ini], () => { });
-      }
-    } catch (e) { }
     return b;
   };
-  if (ROOTNAME) app.whenReady().then(() => { try { ensure(ROOTNAME); } catch (e) { } });
   module.exports.base = base; module.exports.ensure = ensure;
   /* لو اختصار سطح المكتب اتمسح (مثلاً بعد تحديث)، يرجّعه بنفس الأيقونة */
   if (app.isPackaged && process.platform === 'win32' && !process.env.PORTABLE_EXECUTABLE_FILE && SHORT) app.whenReady().then(() => {

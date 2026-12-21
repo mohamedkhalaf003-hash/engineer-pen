@@ -56,7 +56,7 @@ async function share(name, bytes) {
 }
 async function download(o) {
   let bytes = o.bytes; if (!bytes && o.rel) { const ab = await AF.read(o.rel); if (ab) bytes = new Uint8Array(ab); }
-  if (!bytes) { toast('الملف مش لاقيه — افتح فولدر الملفات المحوّلة'); return; }
+  if (!bytes) { toast('الملف مش لاقيه — حوّل الملفات تاني'); return; }
   if (!(await share(o.name, bytes))) saveBlob(o.name, bytes);
 }
 
@@ -165,7 +165,7 @@ addEventListener('drop', async e => {
 });
 $('#go').onclick = go; $('#stp').onclick = () => { stop = true; log('بوقف بعد الملف الحالي…'); };
 $('#clr').onclick = () => { items = []; draw(); sum(); log('اختار ملفات الأول.'); };
-$('#openf').onclick = () => AF.open(); $('#dlall').onclick = downloadAll;
+$('#dlall').onclick = downloadAll;
 $('#dirb').onclick = () => $('#dir').click();
 if (!window.Capacitor || !(window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) $('#dirb').hidden = false;
 AF.init && AF.init(toast).catch(() => { }); draw(); sum();

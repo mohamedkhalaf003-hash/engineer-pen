@@ -450,7 +450,7 @@ async function deliver(out, base, share, ext = 'pdf', quiet = false) {
       const r = await Filesystem.writeFile({ path: base + '.' + ext, data: b64, directory: Directory.Cache });
       await Share.share({ title: base + '.' + ext, files: [r.uri], dialogTitle: 'فتح أو مشاركة الملف' });
     }
-  } else if (quiet) { toast('✅ اتحفظت نسخة في فولدر التطبيق: ' + base + '.' + ext); } else {
+  } else if (quiet) { /* مفيش فولدر تطبيق: مفيش نسخة تانية */ } else {
     const blob = new Blob([out], { type: ext === 'pdf' ? 'application/pdf' : 'application/octet-stream' }), a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = base + '.' + ext; document.body.appendChild(a); a.click(); a.remove();
     toast('تم الحفظ في التنزيلات: ' + base + '.' + ext);
