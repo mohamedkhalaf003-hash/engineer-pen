@@ -22,7 +22,8 @@ function serve(port) {
 /* ---- ربط الفولدرات ---- */
 const SECS = ['مراجع', 'مدخلات', 'مخرجات', 'مستخلصات', 'جداول كميات', 'مخططات', 'مواد', 'تقارير'], EXT = /^(?!~\$|\.|thumbs\.db$|desktop\.ini$).+(?<!\.(tmp|bak|lnk|crdownload))$/i;
 const cfgFile = () => path.join(app.getPath('userData'), 'folders.json');
-const DEFROOT = () => path.join(app.getPath('desktop'), 'مراجعة مشاريع');
+/* الفولدر القديم على سطح المكتب لو موجود (عشان بياناتك تفضل ظاهرة)، وإلا مكان مخفي جوه بيانات البرنامج: مفيش فولدر جديد على سطح المكتب */
+const DEFROOT = () => { const old = path.join(app.getPath('desktop'), 'مراجعة مشاريع'); return fs.existsSync(old) ? old : path.join(app.getPath('userData'), 'projects'); };
 const cfg = () => { let c; try { c = Object.assign({ root: '', map: {} }, JSON.parse(fs.readFileSync(cfgFile(), 'utf8'))); } catch (e) { c = { root: '', map: {} }; } if (!c.root) { c.root = DEFROOT(); try { fs.mkdirSync(c.root, { recursive: true }); } catch (e) { } } return c; };
 const saveCfg = c => { fs.mkdirSync(path.dirname(cfgFile()), { recursive: true }); fs.writeFileSync(cfgFile(), JSON.stringify(c)); };
 const clean = s => String(s).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '').trim() || '_';
