@@ -1,40 +1,69 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a4a"><title>تحويل الأوتوكاد</title>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#06182a"><title>تحويل الأوتوكاد</title>
 <style>
-*{box-sizing:border-box}html,body{margin:0;background:#0b1a2e;color:#e8eef7;font-family:system-ui,"Segoe UI",Tahoma,sans-serif}
-body{min-height:100vh;display:flex;justify-content:center;padding:max(14px,env(safe-area-inset-top)) 14px 40px}
-main{width:100%;max-width:560px}h1{font-size:22px;margin:6px 0 2px}p.s{margin:0 0 14px;color:#9fb3cc;font-size:14px}
-#drop{border:2px dashed #3b6aa8;border-radius:16px;padding:26px 12px;text-align:center;cursor:pointer;background:#10233c}
-#drop.on{background:#183a63;border-color:#6fb0ff}#drop b{display:block;font-size:17px}#fname{display:block;margin-top:8px;color:#9fd0ff;font-size:14px;word-break:break-all}
-.box{background:#10233c;border-radius:14px;padding:12px 14px;margin-top:12px}.box h2{font-size:14px;margin:0 0 8px;color:#9fb3cc;font-weight:600}
-label.o{display:flex;align-items:center;gap:10px;padding:9px 6px;font-size:16px;border-radius:8px}label.o input{width:20px;height:20px}
-label.o small{color:#8aa0bb;font-size:12px;margin-right:auto}
-#go{width:100%;margin-top:14px;padding:15px;border:0;border-radius:14px;background:#2563eb;color:#fff;font-size:18px;font-weight:700}#go:disabled{background:#2a3b55;color:#7e90a8}
-#log{margin-top:12px;font-size:14px;color:#cfe0f5;min-height:20px}
-.it{position:relative;background:#12304f;border-radius:12px;padding:10px 12px;margin-top:8px}.it.err{background:#3b1d24}.it.run{outline:2px solid #2563eb}.it .h{display:flex;gap:10px;align-items:flex-start}.it b{display:block;font-size:15px;word-break:break-all}.it small{color:#9fb3cc;font-size:12px}.it .o{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.it .ic{font-size:18px}.it .x{position:absolute;left:8px;top:8px;background:none;border:0;color:#9fb3cc;font-size:16px}
-#cnt{margin-top:12px;color:#9fd0ff;font-size:14px}#bar{height:6px;background:#1c3555;border-radius:4px;margin-top:6px;overflow:hidden}#pb{display:block;height:100%;width:0;background:#16a34a;transition:.3s}#stp{width:100%;margin-top:8px;padding:11px;border:0;border-radius:12px;background:#b45309;color:#fff;font-size:16px}
-#ver{margin-right:auto;background:#0b1a2e;color:#e8eef7;border:1px solid #3b6aa8;border-radius:8px;padding:6px;max-width:60%;font-size:13px}.ob{display:flex;gap:4px}.b.s{background:#1c3555;padding:10px 12px}#qh{margin-top:10px}#dlall{width:100%;padding:13px;border:0;border-radius:12px;background:#16a34a;color:#fff;font-size:16px;font-weight:700}
-.res{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#12304f;border-radius:12px;padding:10px 12px;margin-top:8px}
-.res b{display:block;font-size:15px;word-break:break-all}.res small{color:#8aa0bb}.b{border:0;border-radius:10px;background:#16a34a;color:#fff;padding:10px 14px;font-size:15px}
-.l{margin-top:16px;display:flex;gap:8px}.l button{flex:1;background:#1c3555;color:#cfe0f5;border:0;border-radius:10px;padding:10px;font-size:14px}
-.note{margin-top:14px;font-size:12px;color:#7e90a8;line-height:1.7}
-#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,30px);background:#000d;color:#fff;padding:10px 16px;border-radius:12px;opacity:0;transition:.25s;pointer-events:none;max-width:90%}#toast.show{opacity:1;transform:translate(-50%,0)}
+:root{--bg:#06182a;--p:#0d2740;--p2:#12365a;--ln:#1e4a75;--tx:#e8f1fb;--mu:#8fb0d1;--cy:#22d3ee;--bl:#3b82f6;--gr:#34d399;--am:#fbbf24;--rd:#f87171}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;color:var(--tx);font-family:system-ui,"Segoe UI",Tahoma,sans-serif}
+body{min-height:100vh;display:flex;justify-content:center;padding:max(14px,env(safe-area-inset-top)) 14px 48px;
+background:radial-gradient(900px 420px at 80% -10%,#0e4a7a55,transparent 70%),radial-gradient(700px 380px at 0% 30%,#0b3b6a44,transparent 70%),
+linear-gradient(rgba(60,150,255,.075) 1px,transparent 1px) 0 0/26px 26px,linear-gradient(90deg,rgba(60,150,255,.075) 1px,transparent 1px) 0 0/26px 26px,var(--bg)}
+main{width:100%;max-width:640px;animation:up .5s ease both}
+@keyframes up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.top{display:flex;align-items:center;gap:12px;margin:8px 0 4px}
+.lg{width:54px;height:54px;flex:none;filter:drop-shadow(0 4px 14px #22d3ee55)}
+h1{font-size:26px;margin:0;line-height:1.2;background:linear-gradient(90deg,#fff,#7fe3f5 60%,#60a5fa);-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:.3px}
+p.s{margin:2px 0 0;color:var(--mu);font-size:13.5px;line-height:1.7}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 14px}.chips span{font-size:11.5px;color:#bfe6f5;border:1px solid #2a6a96;background:#0b2d4a99;border-radius:999px;padding:4px 10px}
+#drop{position:relative;border-radius:20px;padding:30px 14px;text-align:center;cursor:pointer;background:linear-gradient(180deg,#0e2c4a,#0a2038);overflow:hidden;transition:.25s;box-shadow:0 10px 30px #00000055}
+#drop::before{content:"";position:absolute;inset:8px;border-radius:14px;pointer-events:none;
+background:linear-gradient(90deg,var(--cy) 50%,transparent 0) 0 0/16px 2px repeat-x,linear-gradient(90deg,var(--cy) 50%,transparent 0) 0 100%/16px 2px repeat-x,linear-gradient(var(--cy) 50%,transparent 0) 0 0/2px 16px repeat-y,linear-gradient(var(--cy) 50%,transparent 0) 100% 0/2px 16px repeat-y;opacity:.55;animation:ants 1.6s linear infinite}
+@keyframes ants{to{background-position:16px 0,-16px 100%,0 -16px,100% 16px}}
+#drop.on,#drop:hover{background:linear-gradient(180deg,#15446f,#0d2c4d);transform:translateY(-2px)}
+#drop svg{width:46px;height:46px;margin-bottom:6px}#drop b{display:block;font-size:17px;position:relative}#fname{display:block;margin-top:6px;color:#8fd6ee;font-size:13px;position:relative}
+.box{background:linear-gradient(180deg,#0e2a46f2,#0b2239f2);border:1px solid var(--ln);border-radius:18px;padding:12px 14px;margin-top:14px}.box h2{font-size:13px;margin:0 0 6px;color:var(--cy);font-weight:700;letter-spacing:.4px}
+label.o{display:flex;align-items:center;gap:10px;padding:10px 8px;font-size:16px;border-radius:12px;cursor:pointer;transition:.15s}label.o:hover{background:#14406a88}
+label.o input[type=checkbox]{width:20px;height:20px;accent-color:var(--cy);flex:none}
+label.o small{color:var(--mu);font-size:11.5px;margin-right:auto;text-align:left;max-width:55%;line-height:1.5}
+#ver{margin-right:auto;background:#06182a;color:var(--tx);border:1px solid #2a6a96;border-radius:10px;padding:7px;max-width:62%;font-size:13px}
+#go{position:relative;width:100%;margin-top:16px;padding:16px;border:0;border-radius:16px;background:linear-gradient(90deg,#0ea5e9,#2563eb 60%,#6d28d9);color:#fff;font-size:18px;font-weight:800;letter-spacing:.3px;box-shadow:0 8px 26px #2563eb66,inset 0 1px 0 #ffffff44;transition:.2s;overflow:hidden}
+#go:active{transform:scale(.985)}#go:disabled{background:#1a3250;color:#6b86a6;box-shadow:none}
+#go:not(:disabled)::after{content:"";position:absolute;top:0;bottom:0;width:60px;left:-80px;background:linear-gradient(90deg,transparent,#ffffff55,transparent);transform:skewX(-20deg);animation:shine 3s infinite}
+@keyframes shine{to{left:120%}}
+.act{display:flex;gap:8px;margin-top:8px}.act button{flex:1;padding:12px;border:0;border-radius:14px;color:#fff;font-size:15px;font-weight:700}
+#stp{background:#b4231a}#skp{background:#b45309}
+#log{margin-top:12px;font-size:14px;color:#cfe8f8;min-height:20px;line-height:1.7}
+#cnt{margin-top:14px;color:#8fd6ee;font-size:14px}#bar{height:8px;background:#0b2239;border:1px solid var(--ln);border-radius:6px;margin-top:6px;overflow:hidden}
+#pb{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cy),var(--gr));box-shadow:0 0 12px var(--cy);transition:.35s}
+.it{position:relative;background:linear-gradient(180deg,#0f2f4f,#0b2640);border:1px solid var(--ln);border-right:4px solid #3b6a98;border-radius:14px;padding:11px 12px;margin-top:9px;animation:up .35s ease both}
+.it.ok{border-right-color:var(--gr)}.it.err{background:linear-gradient(180deg,#3b1a22,#2a1219);border-right-color:var(--rd)}.it.run{border-right-color:var(--cy);box-shadow:0 0 0 1px #22d3ee55,0 6px 22px #22d3ee22}
+.it .h{display:flex;gap:10px;align-items:flex-start}.it b{display:block;font-size:15px;word-break:break-all}.it small{color:var(--mu);font-size:12px}.it .o{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.it .ic{font-size:18px}.it.run .ic{display:inline-block;animation:spin 1.2s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.it .x{position:absolute;left:8px;top:8px;background:none;border:0;color:var(--mu);font-size:16px}
+.ob{display:flex;gap:4px}.b{border:0;border-radius:11px;background:linear-gradient(180deg,#10b981,#059669);color:#fff;padding:10px 14px;font-size:14.5px;font-weight:700}.b.s{background:#1a4268;padding:10px 12px}
+#qh{margin-top:12px}#dlall{width:100%;padding:14px;border:0;border-radius:14px;background:linear-gradient(90deg,#10b981,#0d9488);color:#fff;font-size:16px;font-weight:800;box-shadow:0 6px 18px #10b98144}
+.l{margin-top:14px;display:flex;gap:8px}.l button{flex:1;background:#102f4f;color:#cfe8f8;border:1px solid var(--ln);border-radius:12px;padding:11px;font-size:14px}
+.note{margin-top:16px;font-size:12px;color:#7c9bbb;line-height:1.8}
+#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,30px);background:#020d1acc;border:1px solid #2a6a96;backdrop-filter:blur(6px);color:#fff;padding:10px 16px;border-radius:12px;opacity:0;transition:.25s;pointer-events:none;max-width:90%;z-index:9}#toast.show{opacity:1;transform:translate(-50%,0)}
 </style></head><body><main>
-<h1>تحويل الأوتوكاد</h1><p class="s">ارفع ملف DWG أو عشرات الملفات مرة واحدة، واختار تطلّع DXF أو DGN. التحويل بيحصل على جهازك، من غير نت.</p>
-<div id="drop"><b>📐 اضغط هنا أو اسحب الملفات (أو فولدر كامل)</b><span id="fname">DWG — أو DXF لو عاوز DGN بس</span></div>
+<div class="top"><svg class="lg" viewBox="0 0 64 64" fill="none"><rect x="9" y="6" width="38" height="50" rx="5" fill="#0d2740" stroke="#22d3ee" stroke-width="2.4"/><path d="M36 6v11h11" stroke="#22d3ee" stroke-width="2.4" stroke-linejoin="round"/><path d="M17 28h22M17 36h14M17 44h18" stroke="#60a5fa" stroke-width="2.4" stroke-linecap="round"/><circle cx="46" cy="44" r="12" fill="#06182a" stroke="#fbbf24" stroke-width="2.4"/><path d="M40 44h12M46 38v12" stroke="#fbbf24" stroke-width="2.4" stroke-linecap="round"/></svg>
+<div><h1>تحويل الأوتوكاد</h1><p class="s">DWG ⇢ DXF و DGN — على جهازك، من غير نت.</p></div></div>
+<div class="chips"><span>⚡ دفعات لحد 40 ملف</span><span>🔒 مفيش رفع لأي سيرفر</span><span>📐 DXF لحد 2013</span></div>
+<div id="drop"><svg viewBox="0 0 48 48" fill="none"><path d="M24 33V10M24 10l-8 8M24 10l8 8" stroke="#22d3ee" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 30v8a3 3 0 003 3h26a3 3 0 003-3v-8" stroke="#60a5fa" stroke-width="3" stroke-linecap="round"/></svg><b>اضغط هنا أو اسحب الملفات (أو فولدر كامل)</b><span id="fname">DWG — أو DXF لو عاوز DGN بس</span></div>
 <input id="file" type="file" multiple hidden>
 <div class="box"><h2>عاوز تطلّع إيه؟</h2>
 <label class="o"><input type="checkbox" name="fmt" value="dxf" checked> DXF <small>أوتوكاد — الأدق</small></label>
-<label class="o">إصدار الـDXF <select id="ver"><option value="2013" selected>2013 (يفتح في 2013 / 2014 / 2015 / 2016 / 2017)</option><option value="2010">2010 (يفتح في 2010 / 2011 / 2012)</option><option value="2007">2007 (يفتح في 2007 / 2008 / 2009)</option></select></label>
-<label class="o"><input type="checkbox" name="fmt" value="dxfs"> DXF آمن <small>أعلى توافق مع أوتوكاد — جرّبه لو الأول ما اتفتحش (البلوكات بتتفكك)</small></label>
-<label class="o"><input type="checkbox" name="fmt" value="dgn"> DGN <small>مايكروستيشن (إصدار V7)</small></label>
+<label class="o">إصدار الـDXF <select id="ver"><option value="2013" selected>2013 (يفتح في 2013 → 2017)</option><option value="2010">2010 (يفتح في 2010 → 2012)</option><option value="2007">2007 (يفتح في 2007 → 2009)</option></select></label>
+<label class="o"><input type="checkbox" name="fmt" value="dxfs"> DXF آمن <small>أعلى توافق — جرّبه لو الأول ما اتفتحش (البلوكات بتتفكك)</small></label>
+<label class="o"><input type="checkbox" name="fmt" value="dgn"> DGN <small>مايكروستيشن (V7)</small></label>
 <label class="o"><input type="checkbox" id="d3"> رسم 3D لـDGN <small>سيب فاضي للرسم المسطّح</small></label>
 <div id="hintdxf" class="note" hidden>الملف ده DXF أصلًا، فهيتحوّل لـDGN بس.</div></div>
 <input id="dir" type="file" webkitdirectory hidden>
 <div class="l"><button id="dirb" hidden>📂 اختيار فولدر</button><button id="clr">🗑 مسح القايمة</button></div>
 <div id="cnt"></div><div id="bar"><i id="pb"></i></div>
-<button id="go" disabled>حوّل الكل</button><button id="stp" hidden>⏹ إيقاف</button><div id="log">اختار ملفات الأول.</div>
+<button id="go" disabled>حوّل الكل</button>
+<div class="act"><button id="skp" hidden>⏭ تخطّي الملف ده</button><button id="stp" hidden>⏹ إيقاف</button></div>
+<div id="log">اختار ملفات الأول.</div>
 <div id="qh"><button id="dlall" title="تنزيل كل الملفات اللي اتحوّلت في مكان تختاره">⬇ تنزيل الكل</button></div>
 <div id="q"></div>
-<p class="note">ملحوظة: DGN اللي بيطلع إصدار V7 القديم (بيتفتح في مايكروستيشن). الألوان والطبقات والخطوط بتتنقل، لكن النصوص والتهشير والبلوكات والأبعاد ممكن تتبسّط. الأدق دايمًا DXF.</p>
+<p class="note">ملحوظة: DGN اللي بيطلع إصدار V7 القديم (بيتفتح في مايكروستيشن). الألوان والطبقات والخطوط بتتنقل، لكن النصوص والتهشير والبلوكات والأبعاد ممكن تتبسّط. الأدق دايمًا DXF. لو ملف أخد وقت طويل بيتوقف لوحده برسالة، وتقدر تضغط «تخطّي» في أي وقت.</p>
 </main><div id="toast"></div><script type="module" src="./app.js"></script></body></html>

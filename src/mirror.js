@@ -152,8 +152,8 @@ export function initMirror(X) {
     return hasLink();
   }
   async function startRemote(ask) { if (lanUp()) return false; if (!(await ensureLink(ask))) return false; remote.start(); return true; }
-  setInterval(() => { if (lanUp()) { if (remote.on) remote.stop(); } else if (!remote.on && hasLink()) remote.start(); }, 8000);
-  setTimeout(() => startRemote(false), 6000);
+  setInterval(() => { if (lanUp()) { if (remote.on) remote.stop(); } else if (!remote.on && hasLink()) remote.start(); }, 4000);
+  setTimeout(() => startRemote(false), 1500);
   const common = {
     on: true, available: true, opened: p => { if (!st.muteOpen) offer(p); }, sync, view, live,
     liveEnd() { st.liveMeta = null; },
@@ -185,20 +185,20 @@ export function initMirror(X) {
       pc.createOffer().then(o => pc.setLocalDescription(o)).catch(() => fin(null)); setTimeout(() => fin(null), 1500);
     } catch (e) { res(null); }
   });
-  async function scan(prefs) {
-    for (const pre of prefs) {
-      const ips = []; for (let i = 1; i < 255; i++) ips.push(pre + '.' + i);
-      let hit = null, k = 0;
-      await Promise.all(Array.from({ length: 64 }, async () => { while (!hit && k < ips.length) { const r = await ping(ips[k++], 600); if (r) { hit = r; return; } } }));
-      if (hit) return hit;
-    }
-    return null;
+  async function scan(prefs, tmo = 450) {
+    const ips = prefs.flatMap(pre => Array.from({ length: 254 }, (_, i) => pre + '.' + (i + 1)));
+    let hit = null, k = 0;
+    await Promise.all(Array.from({ length: 96 }, async () => { while (!hit && k < ips.length) { const r = await ping(ips[k++], tmo); if (r) { hit = r; return; } } }));
+    return hit;
   }
+  /* آخر عنوان محفوظ + مسح الشبكات الحالية في نفس الوقت، وأول واحد يلاقي اللابتوب يكسب. الشبكات الاحتياطية بعدين بس */
   async function find(full) {
-    const saved = lsGet('ep:lap'); if (saved && await ping(saved, 1500)) return saved;
-    if (!full) return null;
+    const saved = lsGet('ep:lap'), quick = saved ? ping(saved, 1200) : Promise.resolve(null);
+    if (!full) return await quick;
     const own = await prefixesNow(); const mp = own.length ? null : await myPrefix();
-    const first = own.concat(mp ? [mp] : []); return await scan(first.concat(PREFIXES.filter(x => !first.includes(x))));
+    const first = own.concat(mp ? [mp] : []), rest = PREFIXES.filter(x => !first.includes(x));
+    const sc = (first.length ? scan(first) : Promise.resolve(null)).then(h => h || scan(rest));
+    return await new Promise(res => { let n = 0; const done = v => { if (v) res(v); else if (++n === 2) res(null); }; quick.then(done, () => done(null)); sc.then(done, () => done(null)); });
   }
   async function hello(ip) {
     st.base = 'http://' + ip + ':' + PORT;
@@ -233,11 +233,11 @@ export function initMirror(X) {
             if (!(await startRemote(false))) toast('مش لاقي اللابتوب — وصّل الكابل وشغّل «مشاركة الإنترنت عبر USB» في الموبايل وافتح البرنامج على اللابتوب');
           }
         }
-        for (let i = 0; i < (st.peer ? 1 : 12) && !st.force && !st.fast; i++) await sleep(500);
+        for (let i = 0; i < (st.peer ? 1 : 6) && !st.force && !st.fast; i++) await sleep(500);
       }
     } finally { loopOn = false; }
   }
-  setTimeout(auto, 3500);
+  setTimeout(auto, 600);
   return {
     ...common, desk: false,
     toggle() { if (st.peer) toast('📺 متصل باللابتوب — الشغل بيتحفظ على الاتنين'); else { toast('🔎 بدوّر على اللابتوب…'); const lk = document.querySelector('#blk'); if (lk) lk.classList.add('sr'); st.force = true; auto(); } }

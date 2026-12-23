@@ -219,6 +219,28 @@ html.native #pj{padding-top:max(env(safe-area-inset-top),40px);padding-bottom:ma
 #pj>.bd>button,#pj .bd>button.b,#pj .bd>button.g{border-radius:16px;padding:14px;font-size:16px;box-shadow:0 4px 12px #14213d22}
 #pj input[type=text],#pj input[type=password],#pj textarea,#pj select{border-radius:14px;border-color:#ddd5c3;background:#fffdf8}
 #pjm .bx{border-radius:22px;background:#fffdf8;border-color:#e8e2d4}
+/* ===== «مشاريعي» — بطاقات ملوّنة ===== */
+@keyframes pjUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+#pj{background:radial-gradient(700px 300px at 100% 0,#14b8a626,transparent 70%),radial-gradient(600px 300px at 0 40%,#f59e0b1f,transparent 70%),repeating-linear-gradient(0deg,#1b24300a 0 1px,transparent 1px 28px),repeating-linear-gradient(90deg,#1b24300a 0 1px,transparent 1px 28px),#f6f3ec}
+#pj .hd{background:linear-gradient(135deg,#0b3b4a,#0f766e 60%,#14b8a6);box-shadow:0 10px 26px #0f766e44}
+#pj .hd h2{font-size:22px;font-weight:900;letter-spacing:.3px}
+#pj .hero div{background:linear-gradient(160deg,#fff,#fffaf0);border:1px solid #f1e7cf;box-shadow:0 6px 16px #1b24300f}
+#pj .hero b{font-size:30px;font-weight:900;background:linear-gradient(135deg,#0f766e,#f59e0b);-webkit-background-clip:text;background-clip:text;color:transparent}
+#pj #pjq{border-radius:999px;padding:12px 16px;background:#fff;border:1px solid #e8e2d4;box-shadow:0 4px 12px #1b24300a;margin-bottom:12px}
+#pj .gr .pt{animation:pjUp .35s ease both}
+#pj .pt>button{position:relative;overflow:hidden;border-radius:20px;padding:14px 14px!important;border:1px solid #ece4d0;box-shadow:0 8px 20px #1b24300f;transition:transform .15s}
+#pj .pt>button:active{transform:scale(.97)}
+#pj .pt>button::before{content:"";position:absolute;top:0;bottom:0;right:0;width:6px;background:var(--pc,#0f766e)}
+#pj .gr .pt:nth-child(6n+1){--pc:#0f766e;--pb:#ccfbf1}#pj .gr .pt:nth-child(6n+2){--pc:#f59e0b;--pb:#fef3c7}#pj .gr .pt:nth-child(6n+3){--pc:#6366f1;--pb:#e0e7ff}
+#pj .gr .pt:nth-child(6n+4){--pc:#ec4899;--pb:#fce7f3}#pj .gr .pt:nth-child(6n+5){--pc:#0ea5e9;--pb:#e0f2fe}#pj .gr .pt:nth-child(6n+6){--pc:#84cc16;--pb:#ecfccb}
+#pj .pt .bg{background:var(--pb,#ccfbf1)!important;color:var(--pc,#0f766e)!important;width:44px;height:44px;border-radius:14px;font-size:20px;font-weight:900}
+#pj .pt .nm{font-weight:800}
+#pj .empty{text-align:center;padding:34px 18px;margin:8px 0;border:2px dashed #cfc7b4;border-radius:24px;background:#fffdf8aa;color:#5b5441;animation:pjUp .4s ease both}
+#pj .eic{font-size:54px;line-height:1;margin-bottom:8px;filter:drop-shadow(0 6px 10px #0002)}
+#pj #pjdz{border:0!important;border-radius:22px!important;background:linear-gradient(135deg,#0f766e,#14b8a6 55%,#f59e0b)!important;color:#fff!important;box-shadow:0 12px 28px #0f766e44;padding:18px!important}
+#pj #pjdz *{color:#fff!important}
+#pj #pjdz button{background:#ffffff2e!important;border:1px solid #ffffff55!important;border-radius:14px!important;box-shadow:none!important;backdrop-filter:blur(4px)}
+#pj #pjdz button:active{background:#ffffff55!important}
 #pjm button.g{background:#0f766e}
 `;
   document.head.appendChild(st);
@@ -326,7 +348,7 @@ const SEC = { ref: '📚 المراجع والعقد', in: '📥 المدخلا�
 const SEC_HELP = { fd: 'كل ملفات المشروع بنفس فولدراتها زي الكمبيوتر — ادخل الفولدر وطلّع من فوق.', ref: 'العقد والمواصفات والمخططات المعتمدة والكود — الذكاء بيراجع وبيكتب التقارير على أساسها.', in: 'تقارير ومخططات المقاول اللي عاوز تراجعها.', out: 'الملفات المراجَعة والمعدّلة (بتتحفظ هنا تلقائي).', ipc: 'المستخلصات الشهرية والنهائية (PDF أو Excel).', boq: 'جداول الكميات (BOQ) — PDF أو Excel.', drw: 'المخططات: PDF أو AutoCAD. الأفضل DXF لأن البرنامج يقدر يقراه ويستخرج منه الطبقات والبلوكات والنصوص والأطوال (DWG بيتخزن بس ومش مقروء، صدّره DXF).', mat: 'طلبات اعتماد المواد (Material Submittals) ومواصفاتها وكتالوجاتها — اضغط 🤖 راجع علشان يتراجع على المواصفات والكميات والمخططات.', rep: 'التقارير اللي بيولّدها البرنامج، وأي تقرير تحط فيه بنفسك.' };
 const JUNKF = f => /^(~\$|\.|thumbs\.db$|desktop\.ini$)/i.test(f.name) || /\.(tmp|bak|lnk|crdownload)$/i.test(f.name);
 const FPM = typeof window !== 'undefined' && window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() && window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin('Folder') : null;
-function addBox() { if (FPM) return `<div id="pjdz" style="border:2px dashed #0b8f78;border-radius:16px;padding:16px;margin:0 0 14px;text-align:center;background:#f0faf7;color:#0b4a3f"><button class="g" data-ad="one" style="width:100%;font-size:18px;padding:16px">📁 تحميل فولدر كامل (مشروع)</button><div class="sm" style="margin:8px 0">اضغط واختار الفولدر — يتحمل كله بنفس ترتيبه ويبقى مشروع بنفس اسمه.</div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="b" data-ad="many">📂 كذا مشروع (فولدر فيه مشاريع)</button><button data-ad="empty">➕ مشروع فاضي</button></div></div>`; return `<div id="pjdz" style="border:2px dashed #0b8f78;border-radius:16px;padding:16px;margin:0 0 14px;text-align:center;background:#f0faf7;color:#0b4a3f"><div style="font-size:18px;font-weight:800">⬇ اسحب فولدر المشروع هنا</div><div class="sm" style="margin:4px 0 10px">كل فولدر تسحبه يبقى مشروع بنفس اسمه وبنفس ترتيب فولدراته. تقدر تسحب كذا فولدر مرة واحدة.</div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="g" data-ad="one">📁 مشروع من فولدر</button><button class="b" data-ad="many">📂 كذا مشروع (فولدر فيه مشاريع)</button><button data-ad="empty">➕ مشروع فاضي</button></div><input type="file" id="pjad" webkitdirectory multiple hidden></div>`; }
+function addBox() { if (FPM) return `<div id="pjdz" style="border:2px dashed #0b8f78;border-radius:16px;padding:16px;margin:0 0 14px;text-align:center;background:#f0faf7;color:#0b4a3f"><button class="g" data-ad="one" style="width:100%;font-size:18px;padding:16px">📁 تحميل فولدر كامل (مشروع)</button><div class="sm" style="margin:8px 0">اضغط واختار الفولدر — يتحمل كله بنفس ترتيبه ويبقى مشروع بنفس اسمه.</div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="b" data-ad="many">📂 كذا مشروع (فولدر فيه مشاريع)</button><button data-ad="files">📄 ملفات متفرقة</button><button data-ad="empty">➕ مشروع فاضي</button></div></div>`; return `<div id="pjdz" style="border:2px dashed #0b8f78;border-radius:16px;padding:16px;margin:0 0 14px;text-align:center;background:#f0faf7;color:#0b4a3f"><div style="font-size:18px;font-weight:800">⬇ اسحب فولدر المشروع هنا</div><div class="sm" style="margin:4px 0 10px">كل فولدر تسحبه يبقى مشروع بنفس اسمه وبنفس ترتيب فولدراته. تقدر تسحب كذا فولدر مرة واحدة.</div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="g" data-ad="one">📁 مشروع من فولدر</button><button class="b" data-ad="many">📂 كذا مشروع (فولدر فيه مشاريع)</button><button data-ad="files">📄 ملفات متفرقة</button><button data-ad="empty">➕ مشروع فاضي</button></div><input type="file" id="pjad" webkitdirectory multiple hidden></div>`; }
 async function importList(list) {
   list = list.filter(x => !JUNKF(x.f) && x.f.size && x.f.size <= 400 * 1048576); if (!list.length) return api.toast('مفيش ملفات تتضاف');
   noMir = true; let n = 0, made = 0; const seen = {};
@@ -371,6 +393,23 @@ async function phoneAdd(many) {
 }
 function bindAdd() {
   const z = root.querySelector('#pjdz'), pad = root.querySelector('#pjad'); if (!z) return; let mode = 'one';
+  const fb = root.querySelector('[data-ad=files]');
+  if (fb) fb.onclick = async () => {
+    const r = await modal(`<label>اسم المشروع (جديد أو موجود)</label><input name="n" type="text" list="pjnl" autocomplete="off"><datalist id="pjnl">${D.projects.map(q => `<option value="${esc(q.name)}">`).join('')}</datalist><button class="g" data-ok>التالي: اختيار الملفات</button><button data-x="">إلغاء</button>`);
+    if (!(r && r.n && r.n.trim())) return; const pn = r.n.trim();
+    const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true;
+    inp.onchange = async () => {
+      const fl = [...inp.files].filter(f => !JUNKF(f) && f.size && f.size <= 400 * 1048576); if (!fl.length) return api.toast('مفيش ملفات تتضاف');
+      noMir = true; let n = 0;
+      try {
+        let pr = D.projects.find(q => q.name === pn); if (!pr) { pr = { id: uid(), name: pn, group: 'all', t: Date.now() }; D.projects.push(pr); D.files[pr.id] = Object.fromEntries(SECS.map(k => [k, []])); }
+        for (const f of fl) { api.toast('رفع ' + (++n) + '/' + fl.length + ' — ' + f.name.slice(0, 22)); await addFile(pr.id, upSec('', f.name), f, '', ''); }
+        pr.t = Date.now(); await save();
+      } finally { noMir = false; }
+      home(); api.toast('✔ اتضاف ' + n + ' ملف');
+    };
+    inp.click();
+  };
   if (FPM) { root.querySelector('[data-ad=one]').onclick = () => phoneAdd(false); root.querySelector('[data-ad=many]').onclick = () => phoneAdd(true); root.querySelector('[data-ad=empty]').onclick = async () => { const r = await modal('<label>اسم المشروع</label><input name="n" type="text"><button class="g" data-ok>إضافة</button><button data-x="">إلغاء</button>'); if (r && r.n && r.n.trim()) { const p = { id: uid(), name: r.n.trim(), group: cur.grp || 'all', t: Date.now() }; D.projects.push(p); D.files[p.id] = Object.fromEntries(SECS.map(k => [k, []])); await save(); home(); } }; return; }
   root.querySelector('[data-ad=one]').onclick = () => { mode = 'one'; pad.click(); };
   root.querySelector('[data-ad=many]').onclick = () => { mode = 'many'; pad.click(); };
@@ -392,10 +431,20 @@ function secList(g) {
   const L = D.projects.filter(p => (p.group || 'all') === g), one = g === 'cat' || g === 'paper';
   return `<div style="display:flex;align-items:center;gap:8px;margin:4px 0"><button data-sec="" style="padding:8px 12px;border-radius:12px">‹ الأقسام</button><h3 style="margin:0">${gname(g)}</h3></div><div class="gr g-${g}">${L.map(p => `<div class="pt"><button data-p="${p.id}">${REVIEW ? `<b class="bg">${esc([...p.name][0] || '•')}</b><span class="nm">${esc(p.name)}<small>${SECS.reduce((a, k) => a + D.files[p.id][k].length, 0)} ملف</small></span>` : esc(p.name)}</button><i class="pf" data-mv="${p.id}" title="نقل لقسم تاني">↪</i>${DT ? `<i class="pf" data-pf="${p.id}" title="اختيار فولدر المشروع">📁</i>` : ''}</div>`).join('')}<button class="g" data-add="${g}">＋ ${one ? 'مجلد' : 'مشروع'}</button></div>`;
 }
+function flatList() {
+  const L = [...D.projects].sort((a, b) => (b.t || 0) - (a.t || 0));
+  if (!L.length) return `<div class="empty"><div class="eic">🗂</div><b>لسه مفيش مشاريع</b><div class="sm">اسحب فولدر المشروع هنا (اللابتوب)، أو اضغط «مشروع من فولدر» وارفع ملفاتك. كل مشروع هيتصنّف لوحده: مخططات، مستخلصات، جداول كميات، مواد…</div></div>`;
+  return `${L.length > 6 ? '<input type="text" id="pjq" placeholder="🔍 دوّر على مشروع…" autocomplete="off">' : ''}<div class="gr">${L.map(p => `<div class="pt"><button data-p="${p.id}"><b class="bg">${esc([...p.name][0] || '•')}</b><span class="nm">${esc(p.name)}<small>${SECS.reduce((a, k) => a + (D.files[p.id] ? D.files[p.id][k].length : 0), 0)} ملف</small></span></button></div>`).join('')}</div>`;
+}
+async function wipeAll() {
+  for (const p of D.projects) { const F = D.files[p.id] || {}; for (const k of SECS) for (const f of F[k] || []) { await api.kvSet('pjf:' + f.id, null); bury(f.id); } bury(p.id); }
+  D.projects = []; D.files = {}; mirrored = new Set(); await api.kvSet('pj:mir', []); await save();
+}
 function home() {
   cur.pid = null;
-  root.innerHTML = `<div class="hd"><h2>${REVIEW ? 'مراجعة المشاريع' : '🗂 مراجعة المشاريع'}</h2><button data-h="sync" title="مزامنة">🔄</button>${DT ? '<button data-h="rootf" title="الفولدر الرئيسي">📁</button>' : ''}<button data-h="co">🏢 الشركات</button><button data-h="stamps">🖋 أختام</button><button data-h="cfg">⚙</button>${REVIEW ? '<button class="b" data-h="x">📄 المحرر</button>' : '<button class="r" data-h="x">✕</button>'}</div>${dhikrBox()}${REVIEW ? `<div class="hero"><div><b>${D.projects.length}</b><span>مشروع</span></div><div><b>${D.projects.reduce((a, p) => a + SECS.reduce((x, k) => x + D.files[p.id][k].length, 0), 0)}</b><span>ملف</span></div></div>` : ''}<div class="bd">${addBox()}${!hasLink() ? '<div class="rw" style="background:#fff7e0;border-color:#f0c040;color:#5b4300"><span>⚠ الجهاز مش مربوط — اربطه علشان المشاريع تظهر على الجوال واللابتوب</span><button class="g" data-h="cfg">اربط</button></div>' : ''}${cur.grp == null ? secTiles() : secList(cur.grp)}</div>`;
-  dhikrBind(root); bindAdd();
+  root.innerHTML = `<div class="hd"><h2>${REVIEW ? 'مشاريعي' : '🗂 مراجعة المشاريع'}</h2><button data-h="sync" title="مزامنة" ${REVIEW && !hasLink() ? 'hidden' : ''}>🔄</button>${DT && !REVIEW ? '<button data-h="rootf" title="الفولدر الرئيسي">📁</button>' : ''}<button data-h="co" ${REVIEW ? 'hidden' : ''}>🏢 الشركات</button><button data-h="stamps" ${REVIEW ? 'hidden' : ''}>🖋 أختام</button><button data-h="cfg">⚙</button>${REVIEW ? '<button class="b" data-h="x">📄 المحرر</button>' : '<button class="r" data-h="x">✕</button>'}</div>${REVIEW ? '' : dhikrBox()}${REVIEW ? `<div class="hero"><div><b>${D.projects.length}</b><span>مشروع</span></div><div><b>${D.projects.reduce((a, p) => a + SECS.reduce((x, k) => x + D.files[p.id][k].length, 0), 0)}</b><span>ملف</span></div></div>` : ''}<div class="bd">${addBox()}${!REVIEW && !hasLink() ? '<div class="rw" style="background:#fff7e0;border-color:#f0c040;color:#5b4300"><span>⚠ الجهاز مش مربوط — اربطه علشان المشاريع تظهر على الجوال واللابتوب</span><button class="g" data-h="cfg">اربط</button></div>' : ''}${REVIEW ? flatList() : cur.grp == null ? secTiles() : secList(cur.grp)}</div>`;
+  if (!REVIEW) dhikrBind(root); bindAdd();
+  const sq = root.querySelector('#pjq'); if (sq) sq.oninput = () => { const v = sq.value.trim(); root.querySelectorAll('.gr .pt').forEach(e => { e.style.display = v && !e.textContent.includes(v) ? 'none' : ''; }); };
   root.querySelectorAll('[data-sec]').forEach(b => b.onclick = () => { cur.grp = b.dataset.sec || null; home(); });
   root.querySelectorAll('[data-mv]').forEach(b => b.onclick = async e => { e.stopPropagation(); const pid = b.dataset.mv, r = await modal(`<h3 style="margin:0 0 8px">نقل «${esc(pname(pid))}» إلى:</h3>${GS.map(([g, n, ic]) => `<button class="g" data-x="${g}">${ic} ${n}</button>`).join('')}<button data-x="">إلغاء</button>`); if (r) { const p = D.projects.find(x => x.id === pid); if (p) { p.group = r; await save(); api.toast('اتنقل إلى ' + gname(r)); home(); } } });
   root.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { cur.sec = 'fd'; cur.fdir = null; project(b.dataset.p); });
@@ -415,12 +464,12 @@ function project(pid, sec) {
   <div class="tb"><button data-s="fd" class="${cur.sec === 'fd' ? 'on' : ''}">📁 الفولدرات (${ALLF.length})</button>${Object.entries(SEC).map(([k, n]) => `<button data-s="${k}" class="${k === cur.sec ? 'on' : ''}">${n} (${D.files[pid][k].length})</button>`).join('')}</div>
   <div class="sm">${SEC_HELP[cur.sec]}</div>
   <div style="display:flex;gap:8px;margin-bottom:8px"><button class="b" data-rp="1" style="flex:1;font-size:16px">📝 تقارير</button><button data-rpm="1" title="نوع تقرير تاني">⚙ نوع تاني</button></div>
-  ${DT ? '<div class="rw" id="pjfold"><span>📁 <small id="pjpath">…</small></span><button data-h="fopen">فتح</button><button data-h="fpick" class="g">📁 اختيار فولدر المشروع</button><button data-h="fscan">🔄</button></div>' : ''}
+  ${DT && !REVIEW ? '<div class="rw" id="pjfold"><span>📁 <small id="pjpath">…</small></span><button data-h="fopen">فتح</button><button data-h="fpick" class="g">📁 اختيار فولدر المشروع</button><button data-h="fscan">🔄</button></div>' : ''}
   <div style="display:flex;gap:8px;margin-bottom:10px"><button class="g" data-up="1" style="flex:1">＋ رفع ملفات</button><button class="b" data-fd="1" style="flex:1">📂 رفع فولدر كامل</button></div>
   ${cur.sec === 'fd' ? explorer(ALLF) : L.length ? tree(L) : '<div class="sm">لا يوجد ملفات بعد.</div>'}</div>
   <input type="file" id="pjup" multiple hidden><input type="file" id="pjfd" webkitdirectory multiple hidden>`;
   root.querySelector('[data-h=back]').onclick = home;
-  if (DT) {
+  if (DT && !REVIEW) {
     DT.folder(pid, p.name).then(f => { const e = root.querySelector('#pjpath'); if (e) e.textContent = f || 'اختار الفولدر الرئيسي الأول (📁 من الشاشة الرئيسية)'; });
     root.querySelector('[data-h=fopen]').onclick = () => DT.open(pid, p.name);
     root.querySelector('[data-h=fpick]').onclick = async () => { const r = await DT.pickFolder(pid, p.name); if (r) { for (const k of SECS) D.files[pid][k].forEach(f => mirrored.delete(f.id)); await folderSync(); project(pid); } };
@@ -488,8 +537,12 @@ function settings() {
   <label>الموديل</label><input type="text" id="m" value="${esc(c.model)}">
   <label>طريقة كتابة الملاحظات</label><select id="s"><option value="typed">مطبوعة (كأنها مكتوبة على الكمبيوتر)</option><option value="hand">خط يد (كأنها مكتوبة بالقلم)</option></select>
   <label>التخصص</label><select id="d"><option value="both">كهرباء وميكانيكا</option><option value="elec">كهرباء</option><option value="mech">ميكانيكا</option></select>
+  ${REVIEW ? '<h3>🧰 أدوات</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button data-h="co2">🏢 الشركات</button><button data-h="stamps2">🖋 الأختام</button></div><h3>🧹 تفضية التطبيق</h3><div class="sm">بيمسح كل المشاريع وملفاتها من التطبيق ده بس (الأصل اللي على جهازك مش بيتمس). مفيش رجوع.</div><button class="r" data-h="wipe">مسح كل المشاريع</button>' : ''}
   <button class="g" data-h="ok" style="width:100%;margin-top:12px">حفظ</button></div>`;
-  root.querySelector('#s').value = c.style; root.querySelector('#d').value = c.disc;
+  root.querySelector('#s').value = c.style;
+  const co2 = root.querySelector('[data-h=co2]'); if (co2) co2.onclick = () => initCompany({ root, api, modal, esc, projects: () => D.projects, openProject: pid => { cur.sec = 'fd'; cur.fdir = null; project(pid); }, back: home }).open();
+  const st2 = root.querySelector('[data-h=stamps2]'); if (st2) st2.onclick = stampsScreen;
+  const wp = root.querySelector('[data-h=wipe]'); if (wp) wp.onclick = async () => { if (!confirm('تمسح كل المشاريع وملفاتها من التطبيق؟')) return; if (!confirm('متأكد؟ مفيش رجوع بعد كده.')) return; await wipeAll(); api.toast('اتمسح كل شيء'); home(); }; root.querySelector('#d').value = c.disc;
   root.querySelector('[data-h=back]').onclick = home;
   const ul = root.querySelector('[data-h=unlink]'); if (ul) ul.onclick = () => { rsUnlink(); settings(); };
   const lk = root.querySelector('[data-h=lnk]'); if (lk) lk.onclick = async () => { lk.disabled = true; lk.textContent = '⏳ جارٍ الربط…'; try { const r = await rsLink(root.querySelector('#gt').value, root.querySelector('#gr').value); api.toast('✔ اتربط بـ ' + r); await RS.run(true); settings(); } catch (e) { api.toast('❌ ' + e.message); lk.disabled = false; lk.textContent = 'ربط الجهاز'; } };

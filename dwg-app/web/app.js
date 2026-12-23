@@ -2,9 +2,20 @@ import { appFolder } from './appfolder.js';
 const $ = s => document.querySelector(s);
 const AF = appFolder('تحويل الأوتوكاد');
 let items = [], busy = false, stop = false, G = null, W = null, wseq = 0, gUses = 0; const wait = {};
+/* حارس الوقت: أي خطوة تتأخر بزيادة تتوقف برسالة واضحة بدل ما البرنامج يفضل ساكت وكأنه هنج */
+let skipNow = null; const MB = n => n / 1048576, sleep = ms => new Promise(r => setTimeout(r, ms));
+const fmtSec = s => s < 60 ? s + ' ث' : Math.floor(s / 60) + ' د ' + String(s % 60).padStart(2, '0') + ' ث';
+function guard(p, ms, kill, what) {
+  return new Promise((res, rej) => {
+    let done = false, t = null; const fin = f => v => { if (done) return; done = true; clearTimeout(t); skipNow = null; f(v); }, ok = fin(res), no = fin(rej);
+    t = setTimeout(() => { try { kill && kill(); } catch (e) { } no(new Error(what + ' أخدت أكتر من ' + (ms / 60000).toFixed(1) + ' دقيقة واتوقفت — الملف تقيل. جرّبه لوحده أو اختار DXF بس')); }, ms);
+    skipNow = () => { try { kill && kill(); } catch (e) { } no(new Error('اتخطّيت الملف ده')); };
+    p.then(ok, no);
+  });
+}
 const toast = m => { const t = $('#toast'); t.textContent = m; t.className = 'show'; clearTimeout(toast.t); toast.t = setTimeout(() => t.className = '', 4000); };
 const log = m => { $('#log').textContent = m; };
-const human = n => n > 1073741824 ? (n / 1073741824).toFixed(2) + ' GB' : n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+const human = n => '\u2066' + (n > 1073741824 ? (n / 1073741824).toFixed(2) + ' GB' : n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB') + '\u2069';
 const baseName = n => n.replace(/\.[^.]+$/, '').replace(/[<>:"/\\|?*]/g, '_') || 'drawing';
 const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes()); };
 
@@ -15,32 +26,35 @@ function dwgWorker() {
   W.onerror = () => { for (const k in wait) { wait[k].rej(new Error('تعذر تشغيل محرك DWG (الملف كبير أو الذاكرة خلصت)')); delete wait[k]; } try { W.terminate(); } catch (e) { } W = null; };
   return W;
 }
-const endWorker = () => { if (W) { try { W.terminate(); } catch (e) { } W = null; } };
-const toDxf = (buf, target, mode) => new Promise((res, rej) => { const id = ++wseq; wait[id] = { res, rej }; dwgWorker().postMessage({ id, buf, target, mode }, [buf]); });
+const endWorker = () => { if (W) { try { W.terminate(); } catch (e) { } W = null; } for (const k in wait) delete wait[k]; };
+const toDxf = (buf, target, mode) => { const sz = buf.byteLength; return guard(new Promise((res, rej) => { const id = ++wseq; wait[id] = { res, rej }; dwgWorker().postMessage({ id, buf, target, mode }, [buf]); }), Math.min(900e3, 90e3 + 20e3 * MB(sz)), endWorker, 'قراءة الملف'); };
 const loadScript = src => new Promise((res, rej) => { if (window.initGdalJs) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('تعذر تحميل محرك DGN')); document.head.appendChild(s); });
+const killG = () => { if (G) { try { G.terminate(); } catch (e) { } G = null; gUses = 0; } };
+const gstep = (p, bytes, what) => guard(p, Math.min(900e3, 120e3 + 40e3 * MB(bytes)), killG, what);
+const gclose = async (g, ds) => { if (G !== g) return; try { await Promise.race([g.close(ds), sleep(5000)]); } catch (e) { } };
 async function gdal(fresh) {
   if (fresh && G) { try { G.terminate(); } catch (e) { } G = null; gUses = 0; }
   if (G) return G; await loadScript('./lib/gdal/gdal3.js');
-  G = await window.initGdalJs({ path: 'lib/gdal', useWorker: true }); return G;
+  G = await guard(window.initGdalJs({ path: 'lib/gdal', useWorker: true }), 240e3, killG, 'تشغيل محرك DGN'); return G;
 }
 async function toDgn(dxfBytes, name, threeD, big) {
-  const g = await gdal(big || gUses >= 6), seedName = threeD ? 'seed_3d.dgn' : 'seed_2d.dgn'; gUses++;
+  const g = await gdal(big || gUses >= 6), seedName = threeD ? 'seed_3d.dgn' : 'seed_2d.dgn', sz = dxfBytes.length; gUses++;
   const seed = new File([await (await fetch('./lib/' + seedName)).arrayBuffer()], seedName), src = new File([dxfBytes], name + '.dxf');
-  const r = await g.open([src, seed]); const ds = r.datasets.find(d => /\.dxf$/i.test(d.path));
+  const r = await gstep(g.open([src, seed]), sz, 'فتح الرسم'); const ds = r.datasets.find(d => /\.dxf$/i.test(d.path));
   if (!ds) throw new Error('GDAL ما قدرش يفتح الـDXF');
   let bytes; try {
-    const out = await g.ogr2ogr(ds, ['-f', 'DGN', '-dsco', 'SEED=/input/' + seedName, '-skipfailures'], name);
-    bytes = await g.getFileBytes(out);
-  } finally { try { await g.close(ds); } catch (e) { } }
+    const out = await gstep(g.ogr2ogr(ds, ['-f', 'DGN', '-dsco', 'SEED=/input/' + seedName, '-skipfailures'], name), sz, 'تحويل DGN');
+    bytes = await gstep(g.getFileBytes(out), sz, 'قراءة DGN');
+  } finally { await gclose(g, ds); }
   if (!bytes || bytes.length < 100) throw new Error('التحويل لـDGN طلع فاضي');
   return bytes;
 }
 
 async function toSafeDxf(dxfBytes, name, big) {
-  const g = await gdal(big || gUses >= 6); gUses++;
-  const src = new File([dxfBytes], name + '.dxf'), r = await g.open([src]); const ds = r.datasets.find(d => /\.dxf$/i.test(d.path));
+  const g = await gdal(big || gUses >= 6), sz = dxfBytes.length; gUses++;
+  const src = new File([dxfBytes], name + '.dxf'), r = await gstep(g.open([src]), sz, 'فتح الرسم'); const ds = r.datasets.find(d => /\.dxf$/i.test(d.path));
   if (!ds) throw new Error('GDAL ما قدرش يفتح الـDXF');
-  let bytes; try { const out = await g.ogr2ogr(ds, ['-f', 'DXF', '-skipfailures'], name + '_safe'); bytes = await g.getFileBytes(out); } finally { try { await g.close(ds); } catch (e) { } }
+  let bytes; try { const out = await gstep(g.ogr2ogr(ds, ['-f', 'DXF', '-skipfailures'], name + '_safe'), sz, 'تحويل DXF الآمن'); bytes = await gstep(g.getFileBytes(out), sz, 'قراءة DXF الآمن'); } finally { await gclose(g, ds); }
   if (!bytes || bytes.length < 100) throw new Error('التحويل لـDXF الآمن طلع فاضي');
   return bytes;
 }
@@ -111,7 +125,7 @@ function sum() {
   const tot = items.reduce((a, x) => a + x.file.size, 0), done = items.filter(x => x.st === 'ok' || x.st === 'err').length;
   $('#cnt').textContent = items.length ? items.length + ' ملف — ' + human(tot) : '';
   $('#pb').style.width = items.length ? Math.round(100 * done / items.length) + '%' : '0';
-  $('#go').disabled = busy || !items.some(x => x.st === 'wait'); $('#clr').disabled = busy; $('#stp').hidden = !busy;
+  $('#go').disabled = busy || !items.some(x => x.st === 'wait'); $('#clr').disabled = busy; $('#stp').hidden = !busy; $('#skp').hidden = !busy;
 }
 function add(files) {
   const ok = [...files].filter(f => /\.(dwg|dxf)$/i.test(f.name)); const bad = files.length - ok.length;
@@ -137,15 +151,16 @@ async function go() {
   if (busy) return; const want = [...document.querySelectorAll('input[name=fmt]:checked')].map(x => x.value), threeD = $('#d3').checked, ver = +$('#ver').value;
   if (!want.length) { toast('اختار DXF أو DGN (أو الاتنين)'); return; }
   busy = true; stop = false; const folder = stamp(), t0 = Date.now(); await AF.init(toast).catch(() => { });
+  const tick = setInterval(() => { const it = items.find(x => x.st === 'run'); if (!it) return; const sc = document.querySelector('.it.run small'); if (sc) sc.textContent = human(it.file.size) + ' — ' + (it.msg || 'بيتحوّل…') + ' · ' + fmtSec(Math.round((Date.now() - it.t0) / 1000)); }, 1000);
   const todo = items.filter(x => x.st === 'wait'); let ok = 0, bad = 0;
   for (let i = 0; i < todo.length; i++) {
-    if (stop) break; const it = todo[i]; it.st = 'run'; it.out = []; log('(' + (i + 1) + ' / ' + todo.length + ') ' + it.file.name); draw(); sum();
+    if (stop) break; const it = todo[i]; it.st = 'run'; it.out = []; it.t0 = Date.now(); log('(' + (i + 1) + ' / ' + todo.length + ') ' + it.file.name); draw(); sum();
     try { await one(it, want, threeD, folder, ver); it.st = 'ok'; ok++; } catch (e) { it.st = 'err'; it.err = e.message || String(e); bad++; }
     it.msg = ''; draw(); sum();
   }
-  busy = false; items.filter(x => x.st === 'run').forEach(x => x.st = 'wait'); draw(); sum();
+  clearInterval(tick); skipNow = null; busy = false; items.filter(x => x.st === 'run').forEach(x => x.st = 'wait'); draw(); sum();
   const secs = Math.round((Date.now() - t0) / 1000);
-  log((stop ? '⏹ اتوقف — ' : '✔ خلص — ') + 'نجح ' + ok + (bad ? ' وفشل ' + bad : '') + ' في ' + (secs > 90 ? Math.round(secs / 60) + ' دقيقة' : secs + ' ثانية') + '. الملفات في فولدر «تحويل الأوتوكاد/' + folder + '»'); toast(bad ? 'خلص — في ' + bad + ' ملف فشل' : '✔ تم التحويل');
+  log((stop ? '⏹ اتوقف — ' : '✔ خلص — ') + 'نجح ' + ok + (bad ? ' وفشل ' + bad : '') + ' في ' + (secs > 90 ? Math.round(secs / 60) + ' دقيقة' : secs + ' ثانية') + '. اضغط «تنزيل الكل» أو ▶ على أي ملف.'); toast(bad ? 'خلص — في ' + bad + ' ملف فشل' : '✔ تم التحويل');
 }
 
 /* ---------- إدخال الملفات ---------- */
@@ -163,7 +178,8 @@ addEventListener('drop', async e => {
   if (its && its.length && its[0].webkitGetAsEntry) { const es = [...its].map(i => i.webkitGetAsEntry()).filter(Boolean); for (const en of es) await walk(en, out); } else out.push(...e.dataTransfer.files);
   add(out);
 });
-$('#go').onclick = go; $('#stp').onclick = () => { stop = true; log('بوقف بعد الملف الحالي…'); };
+$('#go').onclick = go; $('#stp').onclick = () => { stop = true; log('بوقف…'); if (skipNow) skipNow(); };
+$('#skp').onclick = () => { if (skipNow) { log('بتخطّى الملف الحالي…'); skipNow(); } };
 $('#clr').onclick = () => { items = []; draw(); sum(); log('اختار ملفات الأول.'); };
 $('#dlall').onclick = downloadAll;
 $('#dirb').onclick = () => $('#dir').click();
