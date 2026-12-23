@@ -1,4 +1,5 @@
 import { appFolder } from './appfolder.js';
+import { libSave, libList, libRead, libDelete, libShare, humanSize } from './library.js';
 import { parseDxf } from './dxf.js';
 import { renderPages, makePdfMulti, pagesToPdf, canvasJpeg, decodeDxf, buildModel } from './layoutpdf.js';
 const $ = s => document.querySelector(s);
@@ -146,7 +147,7 @@ async function one(it, want, threeD, folder, ver) {
   it.msg = isDxf ? 'تظبيط الـDXF' : 'DWG → DXF'; draw();
   try { const r = await toDxf(src, ver, isDxf ? 'fix' : 'dwg'); dxf = new Uint8Array(r.bytes); info = r.info; } finally { endWorker(); }
   it.ver = 'DXF ' + info.out + (info.src !== info.out ? ' (الأصل ' + info.src + ')' : '');
-  const put = async (name, bytes) => { const rel = folder + '/' + name, saved = await AF.write(rel, bytes); it.out.push({ name, size: bytes.length, rel: saved ? rel : null, bytes: saved ? null : new Blob([bytes]) }); };
+  const put = async (name, bytes) => { try { await libSave(name, bytes); } catch (e) { } const rel = folder + '/' + name, saved = await AF.write(rel, bytes); it.out.push({ name, size: bytes.length, rel: saved ? rel : null, bytes: saved ? null : new Blob([bytes]) }); };
   if (want.includes('dxf')) await put(base + (isDxf ? '_' + info.out : '') + '.dxf', dxf);
   if (want.includes('dxfs')) { it.msg = 'DXF آمن'; draw(); const sd = await toSafeDxf(dxf, base, big); await put(base + '_safe.dxf', sd); }
   if (want.includes('pdf')) {
@@ -170,7 +171,7 @@ async function go(only) {
     try { await one(it, want, threeD, folder, ver); it.st = 'ok'; ok++; } catch (e) { it.st = 'err'; it.err = e.message || String(e); bad++; }
     it.msg = ''; draw(); sum();
   }
-  if (combined.length) { try { const pdf = makePdfMulti(combined), name = 'الكل-' + stamp() + '.pdf', rel = folder + '/' + name, saved = await AF.write(rel, pdf); items.unshift({ file: { name: '📚 PDF واحد لكل الملفات', size: pdf.length }, st: 'ok', ver: combined.length + ' صفحة', out: [{ name, size: pdf.length, rel: saved ? rel : null, bytes: saved ? null : new Blob([pdf]) }] }); } catch (e) { log('فشل تجميع الـPDF: ' + (e.message || e)); } combined = []; }
+  if (combined.length) { try { const pdf = makePdfMulti(combined), name = 'الكل-' + stamp() + '.pdf'; try { await libSave(name, pdf); } catch (e) { } const rel = folder + '/' + name, saved = await AF.write(rel, pdf); items.unshift({ file: { name: '📚 PDF واحد لكل الملفات', size: pdf.length }, st: 'ok', ver: combined.length + ' صفحة', out: [{ name, size: pdf.length, rel: saved ? rel : null, bytes: saved ? null : new Blob([pdf]) }] }); } catch (e) { log('فشل تجميع الـPDF: ' + (e.message || e)); } combined = []; }
   clearInterval(tick); skipNow = null; busy = false; items.filter(x => x.st === 'run').forEach(x => x.st = 'wait'); draw(); sum();
   const secs = Math.round((Date.now() - t0) / 1000);
   log((stop ? '⏹ اتوقف — ' : '✔ خلص — ') + 'نجح ' + ok + (bad ? ' وفشل ' + bad : '') + ' في ' + (secs > 90 ? Math.round(secs / 60) + ' دقيقة' : secs + ' ثانية') + '. اضغط «تنزيل الكل» أو ▶ على أي ملف.'); toast(bad ? 'خلص — في ' + bad + ' ملف فشل' : '✔ تم التحويل');
@@ -198,3 +199,21 @@ $('#dlall').onclick = downloadAll;
 $('#dirb').onclick = () => $('#dir').click();
 if (!window.Capacitor || !(window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) $('#dirb').hidden = false;
 AF.init && AF.init(toast).catch(() => { }); draw(); sum();
+
+/* ---------- المحفوظات (جوه التطبيق بس) ---------- */
+async function libSheet() {
+  let sh = document.getElementById('shLib');
+  if (!sh) { sh = document.createElement('div'); sh.id = 'shLib'; sh.style.cssText = 'position:fixed;inset:0;background:#000b;z-index:50;display:flex;align-items:flex-end;justify-content:center'; document.body.appendChild(sh); sh.onclick = e => { if (e.target === sh) sh.style.display = 'none'; }; }
+  sh.style.display = 'flex'; sh.innerHTML = '';
+  const box = document.createElement('div'); box.style.cssText = 'background:#0f2238;color:#e8f1ff;width:100%;max-width:560px;max-height:80vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px;direction:rtl'; sh.appendChild(box);
+  const h = document.createElement('div'); h.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px'; h.innerHTML = '<b>📁 المحفوظات</b>'; const x = document.createElement('button'); x.textContent = '✕'; x.onclick = () => sh.style.display = 'none'; h.appendChild(x); box.appendChild(h);
+  const fl = await libList();
+  if (!fl.length) { const p = document.createElement('p'); p.style.color = '#8fb0d0'; p.textContent = 'مفيش حاجة محفوظة لسه. كل ملف تحوّله هيتحفظ هنا لوحده.'; box.appendChild(p); return; }
+  for (const f of fl) {
+    const d = document.createElement('div'); d.style.cssText = 'display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #16314f';
+    const n = document.createElement('div'); n.style.cssText = 'flex:1;min-width:0;direction:ltr;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'; n.textContent = (/\.pdf$/i.test(f.name) ? '📄 ' : '📐 ') + f.name; const sm = document.createElement('small'); sm.style.cssText = 'display:block;color:#8fb0d0'; sm.textContent = humanSize(f.size) + ' · ' + new Date(f.mtime).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }); n.appendChild(sm); d.appendChild(n);
+    const mk = (t, fn) => { const b = document.createElement('button'); b.textContent = t; b.onclick = fn; d.appendChild(b); };
+    mk('مشاركة', () => libShare(f.name)); mk('🗑', async () => { if (confirm('تمسح ' + f.name + ' ؟')) { await libDelete(f.name); libSheet(); } }); box.appendChild(d);
+  }
+}
+{ const b = document.createElement('button'); b.id = 'blib'; b.textContent = '📁 المحفوظات'; b.style.cssText = 'margin-top:8px;width:100%'; b.onclick = libSheet; const g = document.getElementById('gopdf'); g.parentNode.insertBefore(b, g.nextSibling); }

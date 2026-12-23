@@ -24,6 +24,7 @@ jobs:
       - run: mkdir www && cp -r web/* www/
       - run: npm install
       - run: npx cap add android
+      - run: python3 patch_manifest.py
       - name: Icons and version
         run: |
           echo '{"v":${{ github.run_number }}}' > www/version.json

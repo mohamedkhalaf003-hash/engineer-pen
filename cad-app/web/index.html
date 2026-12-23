@@ -17,7 +17,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 #res{position:absolute;bottom:8px;left:8px;right:8px;display:none;background:#06182aee;border:1px solid var(--cy);border-radius:12px;padding:8px 12px;font-size:14px;line-height:1.6;direction:rtl;pointer-events:auto}
 #res b{color:var(--cy)}#res .bt{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
 #st{display:flex;justify-content:space-between;gap:8px;padding:3px 10px;font-size:11px;color:var(--mu);background:var(--p);direction:ltr;font-family:ui-monospace,Consolas,monospace}
-#bar{display:flex;gap:6px;overflow-x:auto;padding:6px 8px;background:var(--p);border-top:1px solid var(--ln)}
+#bar_old{display:flex;gap:6px;overflow-x:auto;padding:6px 8px;background:var(--p);border-top:1px solid var(--ln)}
 #bar button{flex:0 0 auto;font-size:13px;white-space:nowrap}
 #sub{display:none;gap:6px;overflow-x:auto;padding:6px 8px;background:#0b1c30;border-top:1px solid var(--ln)}
 #sub button{flex:0 0 auto;font-size:13px}
@@ -34,18 +34,32 @@ select,input[type=text],input[type=number]{font:inherit;background:#06182a;color
 #welcome button{font-size:17px;padding:14px 28px}
 #toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:#06182af0;border:1px solid var(--cy);border-radius:12px;padding:8px 14px;font-size:14px;z-index:20;display:none;max-width:90%}
 #busy{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:30;font-size:16px}
+#tabs{direction:ltr;display:flex;background:#0b1c30;border-bottom:1px solid var(--ln);overflow-x:auto}
+#tabs button{flex:1 0 auto;border:0;border-radius:0;background:transparent;min-height:34px;padding:6px 14px;font-size:13px;color:var(--mu);border-bottom:3px solid transparent;font-family:Segoe UI,system-ui,sans-serif}
+#tabs button.on{color:var(--cy);border-bottom-color:var(--cy);background:#0f2238;font-weight:700}
+#rib{background:var(--p);border-bottom:1px solid var(--ln);direction:ltr}
+.pn{display:none;gap:0;overflow-x:auto;padding:4px 6px}.pn.on{display:flex}
+.grp{display:flex;flex-direction:column;border-right:1px solid #1d4468;padding:0 6px;flex:0 0 auto}.grp:last-child{border:0}
+.gb{display:flex;gap:2px}.gl{font-size:10px;color:var(--mu);text-align:center;margin-top:2px;font-family:Segoe UI,system-ui,sans-serif}
+.pn button{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:58px;padding:4px 4px;font-size:11px;line-height:1.2;font-family:Segoe UI,system-ui,sans-serif;background:transparent;border:1px solid transparent}
+.pn button i{font-style:normal;font-size:22px;line-height:26px}.pn button.on{background:#0e7490;border-color:var(--cy);color:#fff}
+#cmd{display:flex;gap:6px;align-items:center;padding:5px 10px;background:#050f1c;border-top:1px solid var(--ln);font:13px ui-monospace,Consolas,monospace;direction:ltr;color:#cfe6ff;min-height:30px}
+#cmd span{color:var(--mu)}#cmd b{font-weight:400;color:var(--cy)}
+.fr{direction:ltr;display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid #16314f;font-size:14px}.fr .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;text-align:left}.fr small{color:var(--mu);display:block}
 </style></head><body>
 <div id="app">
- <div id="top"><button id="bOpen" class="pri">📂 فتح</button><div class="nm" id="fn">—</div><button id="bUndo" disabled>↶</button><button id="bRedo" disabled>↷</button><button id="bLay">🗂</button><button id="bPdfAll" class="pri">📄 PDF</button><button id="bSave">💾</button></div>
- <div id="cv"><canvas id="c"></canvas><div id="hint"><span id="hintT"></span></div><div id="res"></div>
+ <div id="top"><button id="bOpen" class="pri">📂 Open</button><div class="nm" id="fn">—</div><button id="bUndo" disabled>↶</button><button id="bRedo" disabled>↷</button><button id="bLib" title="Library">📁</button><button id="bPdfAll" class="pri">📄 PDF</button><button id="bSave" title="Save options">💾</button></div>
+ <div id="tabs"><button data-tab="home" class="on">Home</button><button data-tab="ann">Annotate</button><button data-tab="mea">Measure</button><button data-tab="view">View</button><button data-tab="out">Output</button></div>
+ <div id="rib"><div class="pn on" data-p="home"><div class="grp"><div class="gb"><button data-t="line"><i>╱</i>Line</button><button data-t="poly"><i>⟋</i>Polyline</button><button data-t="rect"><i>▭</i>Rectangle</button><button data-t="circ"><i>◯</i>Circle</button></div><div class="gl">Draw</div></div><div class="grp"><div class="gb"><button data-t="sel"><i>👆</i>Select / Erase</button></div><div class="gl">Modify</div></div><div class="grp"><div class="gb"><button id="bLay"><i>🗂</i>Layers</button></div><div class="gl">Layers</div></div></div>
+ <div class="pn" data-p="ann"><div class="grp"><div class="gb"><button data-t="text"><i>T</i>Text</button></div><div class="gl">Text</div></div><div class="grp"><div class="gb"><button data-t="dim" data-dm="a"><i>↗</i>Aligned</button><button data-t="dim" data-dm="h"><i>↔</i>Horizontal</button><button data-t="dim" data-dm="v"><i>↕</i>Vertical</button></div><div class="gl">Dimension</div></div></div>
+ <div class="pn" data-p="mea"><div class="grp"><div class="gb"><button data-t="dist"><i>📏</i>Distance</button><button data-t="area"><i>⬛</i>Area</button><button data-t="xy"><i>📍</i>ID Point</button></div><div class="gl">Measure</div></div></div>
+ <div class="pn" data-p="view"><div class="grp"><div class="gb"><button data-t="pan" class="on"><i>✋</i>Pan</button><button id="bFit"><i>⤢</i>Zoom Extents</button></div><div class="gl">Navigate</div></div><div class="grp"><div class="gb"><button id="bSnap" class="on"><i>🧲</i>Object Snap</button><button id="bOrtho"><i>⊥</i>Ortho</button></div><div class="gl">Drafting</div></div></div>
+ <div class="pn" data-p="out"><div class="grp"><div class="gb"><button id="oPdfAll"><i>📚</i>PDF All Layouts</button><button id="oPdfView"><i>📄</i>PDF Current View</button><button id="oPng"><i>🖼</i>PNG</button></div><div class="gl">Plot / Export</div></div><div class="grp"><div class="gb"><button id="oDxf"><i>📐</i>Save DXF</button><button id="oLib"><i>📁</i>Library</button></div><div class="gl">Files</div></div></div>
+ </div>
+ <div id="cv"><canvas id="c"></canvas><div id="res"></div>
   <div id="welcome"><h1>📐 كاد موبايل</h1><p>افتح ملف DWG أو DXF وشغّل عليه: تكبير وتحريك، طبقات، قياس مسافات ومساحات، رسم وأبعاد، وحفظ PDF أو DXF.</p><button class="pri" id="bOpen2">📂 افتح ملف أوتوكاد</button><p style="font-size:12px">كل حاجة بتتم على الجهاز بدون إنترنت.</p></div></div>
  <div id="st"><span id="stC">X: — Y: —</span><span id="stI"></span></div>
- <div id="sub"></div>
- <div id="bar">
-  <button data-t="pan" class="on">✋ عرض</button><button data-t="sel">👆 تحديد</button><button data-t="dist">📏 مسافة</button><button data-t="area">⬛ مساحة</button><button data-t="xy">📍 إحداثيات</button>
-  <button data-t="line">╱ خط</button><button data-t="poly">⟋ بولي</button><button data-t="rect">▭ مستطيل</button><button data-t="circ">◯ دائرة</button><button data-t="text">T نص</button><button data-t="dim">↔ بُعد</button>
-  <button id="bSnap" class="on">🧲 إمساك</button><button id="bOrtho">⊥ أورثو</button><button id="bFit">⤢ الكل</button>
- </div>
+ <div id="cmd"><span>Command:</span><b id="cmdT"></b></div>
 </div>
 <input type="file" id="file" style="display:none">
 <div class="sheet" id="shL"><div><h3>الطبقات <span style="font-weight:400;color:var(--mu);font-size:12px">(اضغط الاسم = طبقة الرسم الحالية)</span></h3><div class="row"><button id="lAll">إظهار الكل</button><button id="lNone">إخفاء الكل</button><button id="lClose" class="pri">تم</button></div><div id="lList"></div></div></div>
@@ -56,6 +70,7 @@ select,input[type=text],input[type=number]{font:inherit;background:#06182a;color
  <div class="row"><label>جودة الصورة</label><select id="pDpi"><option value="100">عادية</option><option value="150" selected>عالية</option><option value="200">أعلى (أبطأ)</option></select></div>
  <div class="row"><button class="pri" id="sPdf">📄 PDF للعرض الحالي</button><button class="pri" id="sDxf">📐 حفظ DXF (بالتعديلات)</button><button id="sPng">🖼 صورة PNG</button><button id="sClose">إغلاق</button></div>
  <p style="font-size:12px;color:var(--mu);margin:6px 0 0">الـPDF صورة عالية الدقة للرسم (مش متجه). الـDXF بيحتفظ بالأصل ويضيف رسمك ويشيل المحذوف.</p></div></div>
+<div class="sheet" id="shLib"><div><h3>📁 Library <span style="font-weight:400;color:var(--mu);font-size:12px">(محفوظ جوه التطبيق بس)</span></h3><div class="row"><button id="libClose" class="pri">Close</button></div><div id="libList"></div></div></div>
 <div class="sheet" id="shT"><div><h3 id="tTitle">نص</h3><div class="row"><input type="text" id="tVal" style="flex:1" placeholder="اكتب النص"></div><div class="row"><label>ارتفاع الحرف</label><input type="number" id="tH" step="any" style="width:110px"><button class="pri" id="tOk">إضافة</button><button id="tNo">إلغاء</button></div></div></div>
 <div id="toast"></div><div id="busy">⏳ <span id="busyT">جاري التحميل…</span></div>
 <script type="module" src="./app.js"></script>

@@ -2,6 +2,7 @@
 import { parseDxf, aciHex } from './dxf.js';
 import { build, snapIndex, nearestSnap, pick, dimEnts } from './geom.js';
 import { saveDxf, makePdf } from './dxfw.js';
+import { libSave, libList, libRead, libDelete, libShare, humanSize } from './library.js';
 import { colFix, drawR, drawTexts, renderPages, pagesToPdf } from './layoutpdf.js';
 
 const $ = id => document.getElementById(id);
@@ -33,7 +34,7 @@ async function share(name, bytes) {
     const w = await FS.writeFile({ path: name, data: btoa(s), directory: 'CACHE' }); await SH.share({ title: name, url: w.uri, dialogTitle: 'حفظ / إرسال ' + name }); return true;
   } catch (e) { return false; }
 }
-async function out(name, bytes) { if (!(await share(name, bytes))) saveBlob(name, bytes); }
+async function out(name, bytes) { let nm = name; try { nm = await libSave(name, bytes); } catch (e) { } if (!(await share(nm, bytes))) saveBlob(nm, bytes); }
 
 /* ---------- قراءة الملف ---------- */
 let W_ = null, wseq = 0; const wait = {};
@@ -174,13 +175,12 @@ function res(html, btns) {
 }
 function hint() {
   const n = S.pts.length, T = S.tool;
-  const H = { pan: 'اسحب بإصبع للتحريك — بإصبعين للتكبير', sel: 'اضغط على أي عنصر لتحديده', dist: n ? 'حدد النقطة الثانية' : 'حدد النقطة الأولى', area: n < 3 ? 'حدد أركان المساحة (3 نقاط على الأقل)' : 'كمّل النقاط أو اضغط إنهاء', xy: 'اضغط على أي نقطة لمعرفة إحداثياتها', line: n ? 'النقطة التالية للخط' : 'بداية الخط', poly: n ? 'النقطة التالية — إنهاء من الزر' : 'بداية البولي لاين', rect: n ? 'الركن المقابل' : 'الركن الأول', circ: n ? 'نقطة على المحيط (نصف القطر)' : 'مركز الدائرة', text: 'مكان النص', dim: n === 0 ? 'أول نقطة للبُعد' : n === 1 ? 'ثاني نقطة' : 'مكان خط البُعد' };
-  $('hintT').textContent = S.R ? (H[T] || '') : ''; $('hintT').parentElement.style.display = S.R ? '' : 'none';
+  const H = { pan: 'Drag to pan, pinch to zoom', sel: 'Select objects: tap an entity', dist: n ? 'DIST Specify second point:' : 'DIST Specify first point:', area: n < 3 ? 'AREA Specify corner points (3 or more):' : 'AREA Specify next point or [Finish]:', xy: 'ID Specify point:', line: n ? 'LINE Specify next point or [Finish]:' : 'LINE Specify first point:', poly: n ? 'PLINE Specify next point or [Finish/Close]:' : 'PLINE Specify start point:', rect: n ? 'RECTANG Specify other corner point:' : 'RECTANG Specify first corner point:', circ: n ? 'CIRCLE Specify point on circumference:' : 'CIRCLE Specify center point:', text: 'TEXT Specify insertion point:', dim: n === 0 ? 'DIM Specify first extension line origin:' : n === 1 ? 'DIM Specify second extension line origin:' : 'DIM Specify dimension line location:' };
+  $('cmdT').textContent = S.R ? (H[T] || '') : 'Open a DWG / DXF file';
 }
 function setTool(t) {
   S.tool = t; S.pts = []; S.done = false; S.sel = null; res(null);
-  document.querySelectorAll('#bar [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
-  const sub = $('sub'); if (t === 'dim') { sub.style.display = 'flex'; sub.innerHTML = ''; [['a', 'محاذي'], ['h', 'أفقي'], ['v', 'رأسي']].forEach(([k, n]) => { const b = document.createElement('button'); b.textContent = n; if (S.dimMode === k) b.classList.add('on'); b.onclick = () => { S.dimMode = k; setTool('dim'); }; sub.appendChild(b); }); } else sub.style.display = 'none';
+  document.querySelectorAll('#rib [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t && (!b.dataset.dm || b.dataset.dm === S.dimMode)));
   hint(); need();
 }
 function finishPoly(closed) {
@@ -309,7 +309,33 @@ $('bPdfAll').onclick = exportAll; $('sPdfAll').onclick = exportAll;
 $('sDxf').onclick = async () => { $('shS').style.display = 'none'; busy(true, 'حفظ DXF…'); try { await new Promise(r => setTimeout(r, 40)); const b = saveDxf(S.M, S.U); await out(S.name + '-edit.dxf', b); toast('تم حفظ DXF (' + S.U.length + ' عنصر جديد)'); } catch (e) { toast('فشل الحفظ: ' + (e.message || e), 5000); } busy(false); };
 
 /* ---------- ربط الأزرار ---------- */
-document.querySelectorAll('#bar [data-t]').forEach(b => b.onclick = () => { if (!S.R) return toast('افتح ملف الأول'); setTool(b.dataset.t); });
+document.querySelectorAll('#rib [data-t]').forEach(b => b.onclick = () => { if (!S.R) return toast('افتح ملف الأول'); if (b.dataset.dm) S.dimMode = b.dataset.dm; setTool(b.dataset.t); });
+document.querySelectorAll('#tabs [data-tab]').forEach(b => b.onclick = () => { document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll('.pn').forEach(x => x.classList.toggle('on', x.dataset.p === b.dataset.tab)); });
+$('oPdfAll').onclick = () => exportAll(); $('oPdfView').onclick = () => $('sPdf').click(); $('oPng').onclick = () => $('sPng').click(); $('oDxf').onclick = () => $('sDxf').click();
+/* ---------- المحفوظات ---------- */
+async function libSheet() {
+  const box = $('libList'); box.textContent = '…'; $('shLib').style.display = 'flex'; const fl = await libList(); box.innerHTML = '';
+  if (!fl.length) { box.innerHTML = '<p style="color:var(--mu);font-size:14px">مفيش حاجة محفوظة لسه. أي PDF أو DXF تطلّعه من التطبيق هيتحفظ هنا لوحده.</p>'; return; }
+  for (const f of fl) {
+    const d = document.createElement('div'); d.className = 'fr'; const ic = /\.pdf$/i.test(f.name) ? '📄' : /\.(dxf|dwg)$/i.test(f.name) ? '📐' : '🖼';
+    d.innerHTML = '<span style="font-size:22px">' + ic + '</span><div class="n"></div>'; d.querySelector('.n').innerHTML = '<span></span><small></small>'; d.querySelector('.n span').textContent = f.name; d.querySelector('small').textContent = humanSize(f.size) + ' · ' + new Date(f.mtime).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' });
+    const mk = (t, fn, cls) => { const b = document.createElement('button'); b.textContent = t; if (cls) b.className = cls; b.onclick = fn; d.appendChild(b); };
+    if (/\.(dxf|dwg)$/i.test(f.name)) mk('Open', async () => { $('shLib').style.display = 'none'; const u = await libRead(f.name); if (u) load(new File([u], f.name)); }, 'pri');
+    mk('Share', () => libShare(f.name)); mk('🗑', async () => { if (confirm('تمسح ' + f.name + ' ؟')) { await libDelete(f.name); libSheet(); } }, 'dg'); box.appendChild(d);
+  }
+}
+$('bLib').onclick = libSheet; $('oLib').onclick = libSheet; $('libClose').onclick = () => $('shLib').style.display = 'none';
+/* ---------- فتح ملف من خارج التطبيق (فتح بواسطة…) ---------- */
+async function openUri(uri) {
+  try {
+    const Cp = window.Capacitor; let u8 = null;
+    try { const r = await Cp.registerPlugin('Filesystem').readFile({ path: uri }); const s = atob(r.data); u8 = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i); } catch (e) { const rs = await fetch(Cp.convertFileSrc(uri)); u8 = new Uint8Array(await rs.arrayBuffer()); }
+    let nm = ''; try { nm = decodeURIComponent(uri.split('?')[0].split('/').pop()).split(':').pop(); } catch (e) { }
+    if (!/\.(dwg|dxf)$/i.test(nm)) nm = (nm.replace(/\.[^.]*$/, '') || 'drawing') + (u8[0] === 0x41 && u8[1] === 0x43 ? '.dwg' : '.dxf');
+    load(new File([u8], nm));
+  } catch (e) { toast('مقدرتش أفتح الملف: ' + (e.message || e), 5000); }
+}
+(function () { const Cp = window.Capacitor; if (!(Cp && Cp.isNativePlatform && Cp.isNativePlatform())) return; try { const A = Cp.registerPlugin('App'); A.addListener('appUrlOpen', e => e && e.url && openUri(e.url)); A.getLaunchUrl().then(r => { if (r && r.url) openUri(r.url); }).catch(() => { }); } catch (e) { } })();
 $('bSnap').onclick = e => { S.snap = !S.snap; e.currentTarget.classList.toggle('on', S.snap); };
 $('bOrtho').onclick = e => { S.ortho = !S.ortho; e.currentTarget.classList.toggle('on', S.ortho); };
 $('bFit').onclick = fit; $('bUndo').onclick = undo; $('bRedo').onclick = redo;
