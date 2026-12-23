@@ -36,7 +36,7 @@ select,input[type=text],input[type=number]{font:inherit;background:#06182a;color
 #busy{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:30;font-size:16px}
 </style></head><body>
 <div id="app">
- <div id="top"><button id="bOpen" class="pri">📂 فتح</button><div class="nm" id="fn">—</div><button id="bUndo" disabled>↶</button><button id="bRedo" disabled>↷</button><button id="bLay">🗂 طبقات</button><button id="bSave">💾 حفظ</button></div>
+ <div id="top"><button id="bOpen" class="pri">📂 فتح</button><div class="nm" id="fn">—</div><button id="bUndo" disabled>↶</button><button id="bRedo" disabled>↷</button><button id="bLay">🗂</button><button id="bPdfAll" class="pri">📄 PDF</button><button id="bSave">💾</button></div>
  <div id="cv"><canvas id="c"></canvas><div id="hint"><span id="hintT"></span></div><div id="res"></div>
   <div id="welcome"><h1>📐 كاد موبايل</h1><p>افتح ملف DWG أو DXF وشغّل عليه: تكبير وتحريك، طبقات، قياس مسافات ومساحات، رسم وأبعاد، وحفظ PDF أو DXF.</p><button class="pri" id="bOpen2">📂 افتح ملف أوتوكاد</button><p style="font-size:12px">كل حاجة بتتم على الجهاز بدون إنترنت.</p></div></div>
  <div id="st"><span id="stC">X: — Y: —</span><span id="stI"></span></div>
@@ -50,10 +50,11 @@ select,input[type=text],input[type=number]{font:inherit;background:#06182a;color
 <input type="file" id="file" style="display:none">
 <div class="sheet" id="shL"><div><h3>الطبقات <span style="font-weight:400;color:var(--mu);font-size:12px">(اضغط الاسم = طبقة الرسم الحالية)</span></h3><div class="row"><button id="lAll">إظهار الكل</button><button id="lNone">إخفاء الكل</button><button id="lClose" class="pri">تم</button></div><div id="lList"></div></div></div>
 <div class="sheet" id="shS"><div><h3>حفظ وتصدير</h3>
+ <div class="row"><label>الصفحات</label><select id="pLay"><option value="layouts" selected>كل الـLayouts (وإلا الـModel)</option><option value="model">الـModel فقط</option><option value="all">Model + كل الـLayouts</option></select><button class="pri" id="sPdfAll">📚 PDF واحد بكل الصفحات</button></div><hr style="border:0;border-top:1px solid var(--ln)">
  <div class="row"><label>مقاس الورقة</label><select id="pSize"><option value="A4">A4</option><option value="A3" selected>A3</option><option value="A2">A2</option><option value="A1">A1</option></select>
  <label>النطاق</label><select id="pScope"><option value="all">الرسم كله</option><option value="view">الشاشة الحالية</option></select></div>
  <div class="row"><label>جودة الصورة</label><select id="pDpi"><option value="100">عادية</option><option value="150" selected>عالية</option><option value="200">أعلى (أبطأ)</option></select></div>
- <div class="row"><button class="pri" id="sPdf">📄 حفظ PDF</button><button class="pri" id="sDxf">📐 حفظ DXF (بالتعديلات)</button><button id="sPng">🖼 صورة PNG</button><button id="sClose">إغلاق</button></div>
+ <div class="row"><button class="pri" id="sPdf">📄 PDF للعرض الحالي</button><button class="pri" id="sDxf">📐 حفظ DXF (بالتعديلات)</button><button id="sPng">🖼 صورة PNG</button><button id="sClose">إغلاق</button></div>
  <p style="font-size:12px;color:var(--mu);margin:6px 0 0">الـPDF صورة عالية الدقة للرسم (مش متجه). الـDXF بيحتفظ بالأصل ويضيف رسمك ويشيل المحذوف.</p></div></div>
 <div class="sheet" id="shT"><div><h3 id="tTitle">نص</h3><div class="row"><input type="text" id="tVal" style="flex:1" placeholder="اكتب النص"></div><div class="row"><label>ارتفاع الحرف</label><input type="number" id="tH" step="any" style="width:110px"><button class="pri" id="tOk">إضافة</button><button id="tNo">إلغاء</button></div></div></div>
 <div id="toast"></div><div id="busy">⏳ <span id="busyT">جاري التحميل…</span></div>

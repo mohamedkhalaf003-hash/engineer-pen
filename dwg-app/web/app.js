@@ -1,4 +1,6 @@
 import { appFolder } from './appfolder.js';
+import { parseDxf } from './dxf.js';
+import { renderPages, makePdfMulti, pagesToPdf, canvasJpeg, decodeDxf, buildModel } from './layoutpdf.js';
 const $ = s => document.querySelector(s);
 const AF = appFolder('تحويل الأوتوكاد');
 let items = [], busy = false, stop = false, G = null, W = null, wseq = 0, gUses = 0; const wait = {};
@@ -126,7 +128,7 @@ function sum() {
   const tot = items.reduce((a, x) => a + x.file.size, 0), done = items.filter(x => x.st === 'ok' || x.st === 'err').length;
   $('#cnt').textContent = items.length ? items.length + ' ملف — ' + human(tot) : '';
   $('#pb').style.width = items.length ? Math.round(100 * done / items.length) + '%' : '0';
-  $('#go').disabled = busy || !items.some(x => x.st === 'wait'); $('#clr').disabled = busy; $('#stp').hidden = !busy; $('#skp').hidden = !busy;
+  $('#go').disabled = $('#gopdf').disabled = busy || !items.some(x => x.st === 'wait'); $('#clr').disabled = busy; $('#stp').hidden = !busy; $('#skp').hidden = !busy;
 }
 function add(files) {
   const ok = [...files].filter(f => /\.(dwg|dxf)$/i.test(f.name)); const bad = files.length - ok.length;
@@ -137,6 +139,7 @@ function add(files) {
 }
 
 /* ---------- التحويل ---------- */
+let combined = [];
 async function one(it, want, threeD, folder, ver) {
   const base = baseName(it.file.name), isDxf = /\.dxf$/i.test(it.file.name), big = it.file.size > 25e6;
   it.msg = 'قراءة الملف'; draw(); const src = await it.file.arrayBuffer(); let dxf, info;
@@ -146,10 +149,18 @@ async function one(it, want, threeD, folder, ver) {
   const put = async (name, bytes) => { const rel = folder + '/' + name, saved = await AF.write(rel, bytes); it.out.push({ name, size: bytes.length, rel: saved ? rel : null, bytes: saved ? null : new Blob([bytes]) }); };
   if (want.includes('dxf')) await put(base + (isDxf ? '_' + info.out : '') + '.dxf', dxf);
   if (want.includes('dxfs')) { it.msg = 'DXF آمن'; draw(); const sd = await toSafeDxf(dxf, base, big); await put(base + '_safe.dxf', sd); }
+  if (want.includes('pdf')) {
+    it.msg = 'قراءة الرسم'; draw(); await new Promise(r => setTimeout(r, 20)); const M = parseDxf(decodeDxf(dxf)); if (!M.ents.length && !M.layouts.length) throw new Error('الملف مفيهوش رسم يتحوّل PDF');
+    const R = buildModel(M), pages = await renderPages(M, R, { dpi: +$('#pdpi').value, scope: $('#pscope').value }, m => { it.msg = 'PDF — ' + m; draw(); });
+    if (!pages.length) throw new Error('مفيش صفحات تتحوّل');
+    it.msg = 'تجميع الـPDF'; draw(); it.pages = pages.length;
+    if ($('#pcomb').checked) { for (const p of pages) { p.jpeg = await canvasJpeg(p.canvas); p.canvas.width = p.canvas.height = 1; p.canvas = null; p.name = base + ' — ' + p.name; combined.push(p); } }
+    else await put(base + '.pdf', await pagesToPdf(pages));
+  }
   if (want.includes('dgn')) { it.msg = 'DXF → DGN'; draw(); const dgn = await toDgn(dxf, base, threeD, big); await put(base + '.dgn', dgn); }
 }
-async function go() {
-  if (busy) return; const want = [...document.querySelectorAll('input[name=fmt]:checked')].map(x => x.value), threeD = $('#d3').checked, ver = +$('#ver').value;
+async function go(only) {
+  if (busy) return; combined = []; const want = only || [...document.querySelectorAll('input[name=fmt]:checked')].map(x => x.value), threeD = $('#d3').checked, ver = +$('#ver').value;
   if (!want.length) { toast('اختار DXF أو DGN (أو الاتنين)'); return; }
   busy = true; stop = false; const folder = stamp(), t0 = Date.now(); await AF.init(toast).catch(() => { });
   const tick = setInterval(() => { const it = items.find(x => x.st === 'run'); if (!it) return; const sc = document.querySelector('.it.run small'); if (sc) sc.textContent = human(it.file.size) + ' — ' + (it.msg || 'بيتحوّل…') + ' · ' + fmtSec(Math.round((Date.now() - it.t0) / 1000)); }, 1000);
@@ -159,6 +170,7 @@ async function go() {
     try { await one(it, want, threeD, folder, ver); it.st = 'ok'; ok++; } catch (e) { it.st = 'err'; it.err = e.message || String(e); bad++; }
     it.msg = ''; draw(); sum();
   }
+  if (combined.length) { try { const pdf = makePdfMulti(combined), name = 'الكل-' + stamp() + '.pdf', rel = folder + '/' + name, saved = await AF.write(rel, pdf); items.unshift({ file: { name: '📚 PDF واحد لكل الملفات', size: pdf.length }, st: 'ok', ver: combined.length + ' صفحة', out: [{ name, size: pdf.length, rel: saved ? rel : null, bytes: saved ? null : new Blob([pdf]) }] }); } catch (e) { log('فشل تجميع الـPDF: ' + (e.message || e)); } combined = []; }
   clearInterval(tick); skipNow = null; busy = false; items.filter(x => x.st === 'run').forEach(x => x.st = 'wait'); draw(); sum();
   const secs = Math.round((Date.now() - t0) / 1000);
   log((stop ? '⏹ اتوقف — ' : '✔ خلص — ') + 'نجح ' + ok + (bad ? ' وفشل ' + bad : '') + ' في ' + (secs > 90 ? Math.round(secs / 60) + ' دقيقة' : secs + ' ثانية') + '. اضغط «تنزيل الكل» أو ▶ على أي ملف.'); toast(bad ? 'خلص — في ' + bad + ' ملف فشل' : '✔ تم التحويل');
@@ -179,7 +191,7 @@ addEventListener('drop', async e => {
   if (its && its.length && its[0].webkitGetAsEntry) { const es = [...its].map(i => i.webkitGetAsEntry()).filter(Boolean); for (const en of es) await walk(en, out); } else out.push(...e.dataTransfer.files);
   add(out);
 });
-$('#go').onclick = go; $('#stp').onclick = () => { stop = true; log('بوقف…'); if (skipNow) skipNow(); };
+$('#go').onclick = () => go(); $('#gopdf').onclick = () => go(['pdf']); $('#stp').onclick = () => { stop = true; log('بوقف…'); if (skipNow) skipNow(); };
 $('#skp').onclick = () => { if (skipNow) { log('بتخطّى الملف الحالي…'); skipNow(); } };
 $('#clr').onclick = () => { items = []; draw(); sum(); log('اختار ملفات الأول.'); };
 $('#dlall').onclick = downloadAll;

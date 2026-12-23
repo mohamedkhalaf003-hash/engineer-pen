@@ -14,7 +14,7 @@ export const ltClass = lt;
 
 export function parseDxf(text) {
   const L = text.split(/\r?\n/), n = L.length;
-  const M = { layers: new Map(), blocks: new Map(), ents: [], hdr: {}, lines: L, entRange: [0, 0], layerEnd: -1, ltypes: new Map() };
+  const M = { layers: new Map(), blocks: new Map(), ents: [], hdr: {}, lines: L, entRange: [0, 0], layerEnd: -1, ltypes: new Map(), pEnts: [], lay: [], layouts: [], brName: new Map(), layerH: new Map() };
   let i = 0, sec = '', blk = null, tbl = '';
   const rd = () => { const c = parseInt(L[i], 10), v = L[i + 1]; i += 2; return [c, v == null ? '' : v]; };
   /* يقرأ سجل واحد: [type, groups, startLine, endLine] ويقف عند الـ0 اللي بعده */
@@ -32,25 +32,28 @@ export function parseDxf(text) {
       if (v === 'TABLE') { i += 2; const [, nm] = rd(); tbl = nm.trim(); continue; }
       if (v === 'ENDTAB') { if (tbl === 'LAYER') M.layerEnd = i; i += 2; tbl = ''; continue; }
       const r = rec();
-      if (tbl === 'LAYER' && r.t === 'LAYER') { const name = G(r, 2) || '0', col = parseInt(G(r, 62) || '7', 10), fl = parseInt(G(r, 70) || '0', 10); M.layers.set(name, { name, color: Math.abs(col) || 7, tc: G(r, 420) != null ? +G(r, 420) : null, off: col < 0 || !!(fl & 1), lt: lt(G(r, 6)) }); }
+      if (tbl === 'BLOCK_RECORD' && r.t === 'BLOCK_RECORD') M.brName.set((G(r, 5) || '').toUpperCase(), G(r, 2) || '');
+      if (tbl === 'LAYER' && r.t === 'LAYER') { M.layerH.set((G(r, 5) || '').toUpperCase(), G(r, 2) || '0'); const name = G(r, 2) || '0', col = parseInt(G(r, 62) || '7', 10), fl = parseInt(G(r, 70) || '0', 10); M.layers.set(name, { name, color: Math.abs(col) || 7, tc: G(r, 420) != null ? +G(r, 420) : null, off: col < 0 || !!(fl & 1), lt: lt(G(r, 6)) }); }
       continue;
     }
     if (sec === 'BLOCKS') {
       const r = rec();
-      if (r.t === 'BLOCK') { blk = { name: G(r, 2) || '', base: [F(r, 10), F(r, 20)], ents: [] }; M.blocks.set(blk.name, blk); }
+      if (r.t === 'BLOCK') { blk = { name: G(r, 2) || '', base: [F(r, 10), F(r, 20)], ents: [], owner: (G(r, 330) || '').toUpperCase() }; M.blocks.set(blk.name, blk); }
       else if (r.t === 'ENDBLK') blk = null;
-      else if (blk) { const e = conv(r, rec, peek, peekV, G, F, A); if (e) blk.ents.push(e); }
+      else if (blk) { const e = conv(r, rec, peek, peekV, G, F, A, /^\*Paper_Space/i.test(blk.name)); if (e) blk.ents.push(e); }
       continue;
     }
-    if (sec === 'ENTITIES') { const r = rec(); const e = conv(r, rec, peek, peekV, G, F, A); if (e) { e.src = [r.s, i]; M.ents.push(e); } continue; }
+    if (sec === 'ENTITIES') { const r = rec(), pp = G(r, 67) === '1'; const e = conv(r, rec, peek, peekV, G, F, A, pp); if (e) { if (pp) { e.owner = (G(r, 330) || '').toUpperCase(); M.pEnts.push(e); } else { e.src = [r.s, i]; M.ents.push(e); } } continue; }
+    if (sec === 'OBJECTS') { const r = rec(); if (r.t === 'LAYOUT') { const nm = A(r, 1).filter(x => x.trim()); M.lay.push({ name: (nm.length ? nm[nm.length - 1] : 'Layout').trim(), tab: F(r, 71), br: (A(r, 330).pop() || '').toUpperCase(), lim: [F(r, 10), F(r, 20), F(r, 11), F(r, 21)], mm: [F(r, 44), F(r, 45)], rot: F(r, 73), pu: F(r, 72, 1) }); } continue; }
     rec();
   }
+  makeLayouts(M);
   if (!M.layers.has('0')) M.layers.set('0', { name: '0', color: 7, off: false, lt: 's' });
   return M;
 }
 
-function conv(r, rec, peek, peekV, G, F, A) {
-  const t = r.t; if (G(r, 67) === '1') { if (t === 'POLYLINE') { while (peek() === 0 && peekV() !== 'SEQEND') rec(); if (peekV() === 'SEQEND') rec(); } return null; }
+function conv(r, rec, peek, peekV, G, F, A, kp) {
+  const t = r.t; if (G(r, 67) === '1' && !kp) { if (t === 'POLYLINE') { while (peek() === 0 && peekV() !== 'SEQEND') rec(); if (peekV() === 'SEQEND') rec(); } return null; }
   const e = { t, layer: G(r, 8) || '0', color: G(r, 62) != null ? parseInt(G(r, 62), 10) : 256, tc: G(r, 420) != null ? +G(r, 420) : null, lt: G(r, 6) ? lt(G(r, 6)) : null };
   const flip = F(r, 230, 0) < 0 || (G(r, 210) != null && F(r, 230, 1) < 0);
   const X = x => flip ? -x : x;
@@ -99,8 +102,24 @@ function conv(r, rec, peek, peekV, G, F, A) {
       }
       return e.loops.length ? e : null;
     }
+    case 'VIEWPORT': e.t = 'VPORT'; e.c = [F(r, 10), F(r, 20)]; e.w = F(r, 40); e.h = F(r, 41); e.id = F(r, 69); e.st = F(r, 68); e.vc = [F(r, 12), F(r, 22)]; e.vh = F(r, 45); e.tw = F(r, 51) * Math.PI / 180; e.fr = A(r, 331).map(x => x.toUpperCase()); e.plan = Math.abs(F(r, 36, 1)) > 0.999; return e;
     default: return null;
   }
+}
+/* تجميع الـLayouts: كل واحد = كائنات ورق + Viewports + حدود الصفحة */
+function makeLayouts(M) {
+  const vp = e => e.t === 'VPORT', lays = [];
+  const mk = (name, br, ents, l) => { const vps = ents.filter(vp), es = ents.filter(e => !vp(e)); if (es.length || vps.some(v => v.id !== 1)) lays.push({ name, br, ents: es, vps, lim: l ? l.lim : null, mm: l ? l.mm : null, rot: l ? l.rot : 0 }); };
+  const L = M.lay.filter(l => l.tab > 0 || !/^model$/i.test(l.name)).sort((a, b) => a.tab - b.tab);
+  const used = new Set();
+  L.forEach((l, i) => {
+    const bn = M.brName.get(l.br), blk = bn ? M.blocks.get(bn) : null; let ents = blk ? blk.ents.slice() : [];
+    for (const e of M.pEnts) if (e.owner === l.br || (!e.owner && i === 0)) { ents.push(e); used.add(e); }
+    if (blk) used.add(blk); mk(l.name, l.br, ents, l);
+  });
+  const rest = M.pEnts.filter(e => !used.has(e)); if (rest.length && !L.length) mk('Layout1', '', rest.concat([...M.blocks.values()].filter(b => /^\*Paper_Space/i.test(b.name)).flatMap(b => b.ents)), null);
+  else if (rest.length && lays.length) lays[0].ents.push(...rest.filter(e => !vp(e))), lays[0].vps.push(...rest.filter(vp));
+  M.layouts = lays;
 }
 function mtClean(s) {
   return s.replace(/\\P/g, '\n').replace(/\\~/g, ' ').replace(/\{?\\[fFcCHhWwQqTtAaLlOoKk][^;{}]*;/g, '').replace(/\\S([^;^]*)[\^\/#]([^;]*);/g, '$1/$2').replace(/\\U\+([0-9A-Fa-f]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16))).replace(/%%[cC]/g, 'Ø').replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±').replace(/\\[LlOoKk]/g, '').replace(/[{}]/g, '').replace(/\\\\/g, '\\').trim();

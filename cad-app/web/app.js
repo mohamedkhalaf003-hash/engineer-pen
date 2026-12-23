@@ -2,6 +2,7 @@
 import { parseDxf, aciHex } from './dxf.js';
 import { build, snapIndex, nearestSnap, pick, dimEnts } from './geom.js';
 import { saveDxf, makePdf } from './dxfw.js';
+import { colFix, drawR, drawTexts, renderPages, pagesToPdf } from './layoutpdf.js';
 
 const $ = id => document.getElementById(id);
 const cv = $('c'), ctx = cv.getContext('2d');
@@ -62,7 +63,7 @@ async function load(file) {
     S.R = R; S.SI = snapIndex(R);
     const names = [...M.layers.keys()]; S.cur = names.find(n => n !== '0' && !/^defpoints$/i.test(n)) || '0';
     $('fn').textContent = file.name; $('welcome').style.display = 'none'; rebuildU(); fit(); setTool('pan'); syncUndo();
-    toast('تم فتح الرسم: ' + R.n + ' عنصر، ' + R.layers.size + ' طبقة');
+    toast('تم فتح الرسم: ' + R.n + ' عنصر، ' + R.layers.size + ' طبقة، ' + M.layouts.length + ' Layout');
   } catch (e) { endWorker(); toast('مقدرتش أفتح الملف: ' + (e && e.message || e), 5000); }
   busy(false);
 }
@@ -126,35 +127,12 @@ function fit() {
 }
 function resize() { const r = cv.parentElement.getBoundingClientRect(); S.W = Math.max(50, r.width); S.H = Math.max(50, r.height); S.k = DPR(); cv.width = Math.round(S.W * S.k); cv.height = Math.round(S.H * S.k); need(); }
 let dirty = false; function need() { if (!dirty) { dirty = true; requestAnimationFrame(frame); } }
-function colFix(c, print) {
-  if (print) { const n = parseInt(c.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; if (r + g + b > 690) return '#000000'; if (r > 200 && g > 200 && b < 90) return '#8a6d00'; if (r < 70 && g > 200 && b > 200) return '#007a85'; return c; }
-  return c === '#000000' ? '#ffffff' : c;
-}
-const dashOf = (c, s) => c === 'd' ? [10, 6] : c === 'o' ? [2, 5] : c === 'c' ? [18, 5, 3, 5] : [];
-function drawTexts(c, arr, v, W, H, o) {
-  const s = v.s; let n = 0;
-  for (const t of arr) {
-    const sx = (t.x - v.cx) * s + W / 2, sy = H / 2 - (t.y - v.cy) * s, hp = t.h * s; if (hp < (o.print ? 2 : 3.5) || sx < -300 || sx > W + 300 || sy < -300 || sy > H + 300) continue; if (++n > 5000) break;
-    c.save(); c.translate(sx, sy); c.rotate(-t.rot); if (t.xs && t.xs !== 1) c.scale(t.xs, 1); c.fillStyle = colFix(t.col, o.print); c.font = Math.min(hp, 4000) + 'px sans-serif'; c.direction = 'ltr';
-    let ha = t.mt ? (t.mt - 1) % 3 : t.al, va = t.mt ? [3, 2, 1][Math.floor((t.mt - 1) / 3)] : t.vl; if (ha === 4) ha = 1; if (ha > 2) ha = 0;
-    c.textAlign = ['left', 'center', 'right'][ha]; c.textBaseline = ['alphabetic', 'bottom', 'middle', 'top'][va];
-    const ls = String(t.txt).split('\n'); ls.forEach((l, i) => c.fillText(l, 0, i * hp * 1.25)); c.restore();
-  }
-}
 function render(c, W, H, v, o) {
   const k = o.k || 1, s = v.s; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = o.print ? '#ffffff' : '#0a1626'; c.fillRect(0, 0, W * k, H * k);
-  const R = S.R; if (!R) return;
-  c.setTransform(k * s, 0, 0, -k * s, k * (W / 2 - v.cx * s), k * (H / 2 + v.cy * s)); c.lineJoin = 'round'; c.lineCap = 'round'; const lw = (o.lw || 1) / s;
-  for (const L of R.layers.values()) {
-    if (!L.on) continue;
-    for (const [col, p] of L.fills) { const h = col.endsWith('!'); c.globalAlpha = h ? 0.2 : 0.55; c.fillStyle = colFix(h ? col.slice(0, -1) : col, o.print); c.fill(p, 'evenodd'); }
-    c.globalAlpha = 1; c.lineWidth = lw;
-    for (const g of L.groups.values()) { c.strokeStyle = colFix(g.col, o.print); c.setLineDash(dashOf(g.ltc).map(x => x * (o.lw || 1) / s)); c.stroke(g.path); }
-  }
-  c.setLineDash([]); c.lineWidth = lw * 1.3; for (const [col, p] of S.uP) { c.strokeStyle = colFix(col, o.print); c.stroke(p); }
-  c.setTransform(k, 0, 0, k, 0, 0);
-  for (const L of R.layers.values()) if (L.on) drawTexts(c, L.texts, v, W, H, o);
-  drawTexts(c, S.uT, v, W, H, o);
+  const R = S.R; if (!R) return; const Mx = [s, 0, 0, -s, W / 2 - v.cx * s, H / 2 + v.cy * s], oo = { k, lw: o.lw || 1, print: o.print, W, H };
+  drawR(c, R, Mx, oo);
+  c.save(); c.setTransform(k * s, 0, 0, -k * s, k * Mx[4], k * Mx[5]); c.lineJoin = 'round'; c.lineCap = 'round'; c.lineWidth = 1.3 * (o.lw || 1) / s; for (const [col, p] of S.uP) { c.strokeStyle = colFix(col, o.print); c.stroke(p); } c.restore();
+  c.save(); c.setTransform(k, 0, 0, k, 0, 0); drawTexts(c, S.uT, Mx, oo); c.restore();
 }
 function marker(c, x, y, t) {
   c.strokeStyle = '#fbbf24'; c.lineWidth = 2; c.beginPath(); const r = 7;
@@ -322,6 +300,12 @@ $('bSave').onclick = () => { if (!S.R) return toast('افتح ملف الأول'
 $('sClose').onclick = () => $('shS').style.display = 'none';
 $('sPdf').onclick = async () => { $('shS').style.display = 'none'; busy(true, 'تجهيز الـPDF…'); try { await new Promise(r => setTimeout(r, 40)); const r = rasterize(), jpg = await toBytes(r.c, 'image/jpeg', 0.92); const pdf = makePdf(jpg, r.pxW, r.pxH, +(r.mw * 72 / 25.4).toFixed(2), +(r.mh * 72 / 25.4).toFixed(2)); await out(S.name + '.pdf', pdf); toast('تم تجهيز الـPDF'); } catch (e) { toast('فشل التصدير: ' + (e.message || e), 5000); } busy(false); };
 $('sPng').onclick = async () => { $('shS').style.display = 'none'; busy(true, 'تجهيز الصورة…'); try { await new Promise(r => setTimeout(r, 40)); const r = rasterize(); await out(S.name + '.png', await toBytes(r.c, 'image/png')); } catch (e) { toast('فشل: ' + (e.message || e), 5000); } busy(false); };
+async function exportAll() {
+  if (!S.R) return toast('افتح ملف الأول'); $('shS').style.display = 'none'; busy(true, 'تجهيز الصفحات…');
+  try { const pages = await renderPages(S.M, S.R, { dpi: +$('pDpi').value, scope: $('pLay').value }, m => busy(true, m)); if (!pages.length) throw new Error('مفيش صفحات تتحول'); busy(true, 'تجميع الـPDF…'); const n = pages.length, pdf = await pagesToPdf(pages); await out(S.name + '.pdf', pdf); toast('تم: PDF واحد فيه ' + n + ' صفحة'); }
+  catch (e) { toast('فشل التصدير: ' + (e.message || e), 6000); } busy(false);
+}
+$('bPdfAll').onclick = exportAll; $('sPdfAll').onclick = exportAll;
 $('sDxf').onclick = async () => { $('shS').style.display = 'none'; busy(true, 'حفظ DXF…'); try { await new Promise(r => setTimeout(r, 40)); const b = saveDxf(S.M, S.U); await out(S.name + '-edit.dxf', b); toast('تم حفظ DXF (' + S.U.length + ' عنصر جديد)'); } catch (e) { toast('فشل الحفظ: ' + (e.message || e), 5000); } busy(false); };
 
 /* ---------- ربط الأزرار ---------- */

@@ -51,6 +51,10 @@ label.o small{color:var(--mu);font-size:11.5px;margin-right:auto;text-align:left
 <div id="drop"><svg viewBox="0 0 48 48" fill="none"><path d="M24 33V10M24 10l-8 8M24 10l8 8" stroke="#22d3ee" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 30v8a3 3 0 003 3h26a3 3 0 003-3v-8" stroke="#60a5fa" stroke-width="3" stroke-linecap="round"/></svg><b>اضغط هنا أو اسحب الملفات (أو فولدر كامل)</b><span id="fname">DWG — أو DXF لو عاوز DGN بس</span></div>
 <input id="file" type="file" multiple hidden>
 <div class="box"><h2>عاوز تطلّع إيه؟</h2>
+<label class="o"><input type="checkbox" name="fmt" value="pdf"> 📄 PDF <small>كل الـLayouts (الأوراق) في ملف واحد — ولو مفيش Layouts بيطلع الـModel</small></label>
+<div class="o" id="pdfo" style="padding-inline-start:26px"><label>الصفحات <select id="pscope"><option value="layouts" selected>كل الـLayouts</option><option value="model">الـModel فقط</option><option value="all">Model + الـLayouts</option></select></label>
+<label>الجودة <select id="pdpi"><option value="100">عادية</option><option value="150" selected>عالية</option><option value="200">أعلى</option></select></label>
+<label><input type="checkbox" id="pcomb"> PDF واحد لكل الملفات</label></div>
 <label class="o"><input type="checkbox" name="fmt" value="dxf" checked> DXF <small>أوتوكاد — الأدق</small></label>
 <label class="o">إصدار الـDXF <select id="ver"><option value="2013" selected>2013 (يفتح في 2013 → 2017)</option><option value="2010">2010 (يفتح في 2010 → 2012)</option><option value="2007">2007 (يفتح في 2007 → 2009)</option></select></label>
 <label class="o"><input type="checkbox" name="fmt" value="dxfs"> DXF آمن <small>أعلى توافق — جرّبه لو الأول ما اتفتحش (البلوكات بتتفكك)</small></label>
@@ -61,6 +65,7 @@ label.o small{color:var(--mu);font-size:11.5px;margin-right:auto;text-align:left
 <div class="l"><button id="dirb" hidden>📂 اختيار فولدر</button><button id="clr">🗑 مسح القايمة</button></div>
 <div id="cnt"></div><div id="bar"><i id="pb"></i></div>
 <button id="go" disabled>حوّل الكل</button>
+<button id="gopdf" disabled style="margin-top:8px;font-size:17px;background:linear-gradient(135deg,#0e7490,#2563eb)">📄 تحويل PDF (كل الأوراق)</button>
 <div class="act"><button id="skp" hidden>⏭ تخطّي الملف ده</button><button id="stp" hidden>⏹ إيقاف</button></div>
 <div id="log">اختار ملفات الأول.</div>
 <div id="qh"><button id="dlall" title="تنزيل كل الملفات اللي اتحوّلت في مكان تختاره">⬇ تنزيل الكل</button></div>
