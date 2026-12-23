@@ -836,7 +836,7 @@ function buildList(back = 0) {
 }
 const isElectron = /Electron/i.test(navigator.userAgent);
 let wl = [], wlT = 0; const fired = new Set();
-function playSal() { try { const a = new Audio('salat.wav'); a.volume = .8; a.play().catch(() => { }); } catch (e) { } try { if ('speechSynthesis' in window) { setTimeout(() => { const u = new SpeechSynthesisUtterance('اللهم صلِّ وسلِّم على نبينا محمد'); u.lang = 'ar-SA'; u.rate = .8; speechSynthesis.cancel(); speechSynthesis.speak(u); }, 2600); } } catch (e) { } }
+function playSal() { try { const a = new Audio('salat.wav'); a.volume = .8; a.play().catch(() => { }); } catch (e) { } try { const b = new Audio('salawat.mp3'); b.volume = .8; setTimeout(() => b.play().catch(() => { }), 2600); } catch (e) { } }
 function webTick() {
   const now = Date.now(); if (now - wlT > 300000) { wl = buildList(); wlT = now; }
   for (const n of wl) { const t = n.schedule.at.getTime(), k = n.id + '-' + t; if (t <= now && t > now - 120000 && !fired.has(k)) { fired.add(k); toast(n.title + ' — ' + n.body); if (n.channelId === 'sal') playSal(); try { const x = new Notification(n.title, { body: n.body, silent: false }); x.onclick = () => window.focus(); } catch (e) { } } }

@@ -63,24 +63,11 @@ public class SpeakService extends Service {
         try { PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE); wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kh:speak"); wl.acquire(lim + 5000); } catch (Exception e) { }
         h.postDelayed(() -> finish(), lim);
         startShake();
-        if (!snd.isEmpty() && !adhan && !tsb) { playRaw(snd, () -> finish()); return START_NOT_STICKY; }
-        Runnable afterSpeech = adhan ? () -> playRaw(snd, () -> finish()) : (tsb ? () -> playRaw("salawat", () -> finish()) : null);
-        try {
-            tts = new TextToSpeech(getApplicationContext(), st -> {
-                if (st != TextToSpeech.SUCCESS) { fallback(afterSpeech); return; }
-                int r = tts.setLanguage(new Locale("ar", "SA"));
-                if (r < TextToSpeech.LANG_AVAILABLE) r = tts.setLanguage(new Locale("ar"));
-                if (r < TextToSpeech.LANG_AVAILABLE) { fallback(afterSpeech); return; }
-                try { maleVoice(); tts.setPitch(0.78f); tts.setSpeechRate(0.85f); tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()); } catch (Exception e) { }
-                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                    public void onStart(String u) { }
-                    public void onDone(String u) { h.post(() -> { if (afterSpeech != null) afterSpeech.run(); else finish(); }); }
-                    public void onError(String u) { h.post(() -> fallback(afterSpeech)); }
-                });
-                Bundle p = new Bundle(); p.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM);
-                if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, p, "kh") != TextToSpeech.SUCCESS) fallback(afterSpeech);
-            });
-        } catch (Exception e) { fallback(afterSpeech); }
+        /* كل الأصوات تسجيلات جاهزة (الأذان الحقيقي، الصلاة على النبي، الأذكار) — من غير نطق آلي */
+        if (adhan) playRaw(snd, () -> finish());
+        else if (tsb) playRaw("salawat", () -> finish());
+        else if (!snd.isEmpty()) playRaw(snd, () -> finish());
+        else playRaw("salat", () -> finish());
         return START_NOT_STICKY;
     }
 
