@@ -34,4 +34,4 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "cad-desktop-v1.${{ github.run_number }}" dist/dist/KadMobile-Setup.exe --title "KadMobile Desktop v1.${{ github.run_number }}" --notes "كاد موبايل للكمبيوتر (Windows)" --latest=false
+        run: gh release create "cad-desktop-v1.${{ github.run_number }}" dist/KadMobile-Setup.exe --title "KadMobile Desktop v1.${{ github.run_number }}" --notes "كاد موبايل للكمبيوتر (Windows)" --latest=false
