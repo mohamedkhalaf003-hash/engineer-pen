@@ -1,0 +1,22 @@
+{
+  "name": "cad-desktop",
+  "productName": "كاد موبايل",
+  "version": "1.0.0",
+  "private": true,
+  "main": "main.js",
+  "description": "عارض ومحرر DWG وDXF مع PDF لكل الـLayouts",
+  "author": "Mohamed Khalaf",
+  "devDependencies": { "electron": "^33.0.0", "electron-builder": "^25.1.8" },
+  "build": {
+    "appId": "com.mohamed.cadmobile.desktop",
+    "productName": "KadMobile",
+    "files": ["main.js", "app/**/*"],
+    "icon": "icon.png",
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }] },
+    "nsis": {
+      "oneClick": true, "perMachine": false, "allowToChangeInstallationDirectory": false,
+      "artifactName": "KadMobile-Setup.exe", "runAfterFinish": true, "deleteAppDataOnUninstall": false,
+      "createDesktopShortcut": "always", "createStartMenuShortcut": true, "shortcutName": "كاد موبايل"
+    }
+  }
+}

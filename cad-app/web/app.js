@@ -7,7 +7,7 @@ import { colFix, drawR, drawTexts, renderPages, pagesToPdf } from './layoutpdf.j
 
 const $ = id => document.getElementById(id);
 const cv = $('c'), ctx = cv.getContext('2d');
-const S = { M: null, R: null, SI: null, name: '', v: { cx: 0, cy: 0, s: 1 }, tool: 'pan', pts: [], U: [], hist: [], redo: [], cur: '0', snap: true, ortho: false, sel: null, c: null, dimMode: 'a', done: false, uP: new Map(), uT: [], uS: [], fit: 1, W: 300, H: 300, k: 1 };
+const S = { M: null, R: null, SI: null, name: '', v: { cx: 0, cy: 0, s: 1 }, tool: 'pan', pts: [], U: [], hist: [], redo: [], cur: '0', snap: false, ortho: false, sel: null, c: null, dimMode: 'a', done: false, uP: new Map(), uT: [], uS: [], fit: 1, W: 300, H: 300, k: 1 };
 window.__cad = S;
 const PI2 = Math.PI * 2, DPR = () => Math.min(3, window.devicePixelRatio || 1);
 
@@ -226,10 +226,10 @@ function selInfo(e) {
 const P = new Map(); let g = null, tap = null, gestured = false;
 function pt(ev) { const r = cv.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; }
 function curAt(sx, sy, touch) {
-  const active = !['pan', 'sel'].includes(S.tool); if (touch && active) sy -= 56;
+  const active = !['pan', 'sel'].includes(S.tool);
   const w = s2w(sx, sy); let x = w[0], y = w[1], sn = null;
   if (S.R && active) {
-    if (S.snap) { const rad = 20 / S.v.s; sn = nearestSnap(S.R, S.SI, x, y, rad, null); for (const q of S.uS) { const d = Math.hypot(q.x - x, q.y - y); if (d < rad && (!sn || d < Math.hypot(sn.x - x, sn.y - y))) sn = q; } }
+    if (S.snap) { const rad = 9 / S.v.s; sn = nearestSnap(S.R, S.SI, x, y, rad, null); for (const q of S.uS) { const d = Math.hypot(q.x - x, q.y - y); if (d < rad && (!sn || d < Math.hypot(sn.x - x, sn.y - y))) sn = q; } }
     if (sn) { x = sn.x; y = sn.y; }
     else if (S.ortho && S.pts.length) { const l = S.pts[S.pts.length - 1], lx = l[0] - org()[0], ly = l[1] - org()[1]; if (Math.abs(x - lx) > Math.abs(y - ly)) y = ly; else x = lx; }
   }
