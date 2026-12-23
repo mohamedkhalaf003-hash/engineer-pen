@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#0a1626"><title>كاد موبايل</title>
+<style>
+:root{--bg:#0a1626;--p:#0f2238;--p2:#16314f;--ln:#25507d;--tx:#e8f1fb;--mu:#8fb0d1;--cy:#22d3ee;--am:#fbbf24;--rd:#f87171;--gr:#34d399}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-family:system-ui,"Segoe UI",Tahoma,sans-serif;touch-action:none}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+#top{display:flex;gap:6px;align-items:center;padding:6px 8px;background:var(--p);border-bottom:1px solid var(--ln)}
+#top .nm{flex:1;min-width:0;font-size:13px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button{font:inherit;color:var(--tx);background:var(--p2);border:1px solid var(--ln);border-radius:10px;padding:8px 10px;min-height:40px;min-width:40px}
+button:active{background:#1d4a78}button.on{background:var(--cy);color:#04202b;border-color:var(--cy);font-weight:700}
+button.pri{background:#0e7490;border-color:#22d3ee}button.dg{background:#7f1d1d;border-color:#f87171}button[disabled]{opacity:.35}
+#cv{flex:1;position:relative;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#hint{position:absolute;top:8px;left:8px;right:8px;pointer-events:none;text-align:center}
+#hint span{display:inline-block;background:#06182acc;border:1px solid var(--ln);border-radius:14px;padding:5px 12px;font-size:13px;max-width:100%}
+#res{position:absolute;bottom:8px;left:8px;right:8px;display:none;background:#06182aee;border:1px solid var(--cy);border-radius:12px;padding:8px 12px;font-size:14px;line-height:1.6;direction:rtl;pointer-events:auto}
+#res b{color:var(--cy)}#res .bt{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+#st{display:flex;justify-content:space-between;gap:8px;padding:3px 10px;font-size:11px;color:var(--mu);background:var(--p);direction:ltr;font-family:ui-monospace,Consolas,monospace}
+#bar{display:flex;gap:6px;overflow-x:auto;padding:6px 8px;background:var(--p);border-top:1px solid var(--ln)}
+#bar button{flex:0 0 auto;font-size:13px;white-space:nowrap}
+#sub{display:none;gap:6px;overflow-x:auto;padding:6px 8px;background:#0b1c30;border-top:1px solid var(--ln)}
+#sub button{flex:0 0 auto;font-size:13px}
+.sheet{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;justify-content:center;z-index:9}
+.sheet>div{width:100%;max-width:560px;max-height:78vh;overflow:auto;background:var(--p);border:1px solid var(--ln);border-radius:16px 16px 0 0;padding:12px;touch-action:pan-y}
+.sheet h3{margin:0 0 8px;font-size:15px}
+.lr{display:flex;align-items:center;gap:8px;padding:7px 4px;border-bottom:1px solid #16314f;font-size:14px}
+.lr .sw{width:16px;height:16px;border-radius:4px;border:1px solid #fff4;flex:0 0 auto}.lr .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lr input{width:22px;height:22px}.lr.cur .n{color:var(--cy);font-weight:700}
+.row{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}.row label{font-size:13px;color:var(--mu)}
+select,input[type=text],input[type=number]{font:inherit;background:#06182a;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:8px;min-height:38px;user-select:text;-webkit-user-select:text}
+#welcome{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px;background:radial-gradient(600px 300px at 50% 30%,#0e4a7a44,transparent 70%),linear-gradient(rgba(60,150,255,.07) 1px,transparent 1px) 0 0/26px 26px,linear-gradient(90deg,rgba(60,150,255,.07) 1px,transparent 1px) 0 0/26px 26px,var(--bg)}
+#welcome h1{margin:0;font-size:26px}#welcome p{margin:0;color:var(--mu);font-size:14px;max-width:340px;line-height:1.7}
+#welcome button{font-size:17px;padding:14px 28px}
+#toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:#06182af0;border:1px solid var(--cy);border-radius:12px;padding:8px 14px;font-size:14px;z-index:20;display:none;max-width:90%}
+#busy{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:30;font-size:16px}
+</style></head><body>
+<div id="app">
+ <div id="top"><button id="bOpen" class="pri">📂 فتح</button><div class="nm" id="fn">—</div><button id="bUndo" disabled>↶</button><button id="bRedo" disabled>↷</button><button id="bLay">🗂 طبقات</button><button id="bSave">💾 حفظ</button></div>
+ <div id="cv"><canvas id="c"></canvas><div id="hint"><span id="hintT"></span></div><div id="res"></div>
+  <div id="welcome"><h1>📐 كاد موبايل</h1><p>افتح ملف DWG أو DXF وشغّل عليه: تكبير وتحريك، طبقات، قياس مسافات ومساحات، رسم وأبعاد، وحفظ PDF أو DXF.</p><button class="pri" id="bOpen2">📂 افتح ملف أوتوكاد</button><p style="font-size:12px">كل حاجة بتتم على الجهاز بدون إنترنت.</p></div></div>
+ <div id="st"><span id="stC">X: — Y: —</span><span id="stI"></span></div>
+ <div id="sub"></div>
+ <div id="bar">
+  <button data-t="pan" class="on">✋ عرض</button><button data-t="sel">👆 تحديد</button><button data-t="dist">📏 مسافة</button><button data-t="area">⬛ مساحة</button><button data-t="xy">📍 إحداثيات</button>
+  <button data-t="line">╱ خط</button><button data-t="poly">⟋ بولي</button><button data-t="rect">▭ مستطيل</button><button data-t="circ">◯ دائرة</button><button data-t="text">T نص</button><button data-t="dim">↔ بُعد</button>
+  <button id="bSnap" class="on">🧲 إمساك</button><button id="bOrtho">⊥ أورثو</button><button id="bFit">⤢ الكل</button>
+ </div>
+</div>
+<input type="file" id="file" style="display:none">
+<div class="sheet" id="shL"><div><h3>الطبقات <span style="font-weight:400;color:var(--mu);font-size:12px">(اضغط الاسم = طبقة الرسم الحالية)</span></h3><div class="row"><button id="lAll">إظهار الكل</button><button id="lNone">إخفاء الكل</button><button id="lClose" class="pri">تم</button></div><div id="lList"></div></div></div>
+<div class="sheet" id="shS"><div><h3>حفظ وتصدير</h3>
+ <div class="row"><label>مقاس الورقة</label><select id="pSize"><option value="A4">A4</option><option value="A3" selected>A3</option><option value="A2">A2</option><option value="A1">A1</option></select>
+ <label>النطاق</label><select id="pScope"><option value="all">الرسم كله</option><option value="view">الشاشة الحالية</option></select></div>
+ <div class="row"><label>جودة الصورة</label><select id="pDpi"><option value="100">عادية</option><option value="150" selected>عالية</option><option value="200">أعلى (أبطأ)</option></select></div>
+ <div class="row"><button class="pri" id="sPdf">📄 حفظ PDF</button><button class="pri" id="sDxf">📐 حفظ DXF (بالتعديلات)</button><button id="sPng">🖼 صورة PNG</button><button id="sClose">إغلاق</button></div>
+ <p style="font-size:12px;color:var(--mu);margin:6px 0 0">الـPDF صورة عالية الدقة للرسم (مش متجه). الـDXF بيحتفظ بالأصل ويضيف رسمك ويشيل المحذوف.</p></div></div>
+<div class="sheet" id="shT"><div><h3 id="tTitle">نص</h3><div class="row"><input type="text" id="tVal" style="flex:1" placeholder="اكتب النص"></div><div class="row"><label>ارتفاع الحرف</label><input type="number" id="tH" step="any" style="width:110px"><button class="pri" id="tOk">إضافة</button><button id="tNo">إلغاء</button></div></div></div>
+<div id="toast"></div><div id="busy">⏳ <span id="busyT">جاري التحميل…</span></div>
+<script type="module" src="./app.js"></script>
+</body></html>
