@@ -44,12 +44,13 @@ function write() {
   const r = cur.res;
   return `${hdr(esc(s.ic + ' ' + s.n), 'home')}<div class="card"><b>📜 دستور القسم — طريقة الكتابة (ثابتة، بتتحفظ تلقائي)</b><textarea id="sp" rows="6" placeholder="اكتب هنا أسلوبك وتنسيقك وأوامرك للقسم ده مرة واحدة…">${esc(s.prompt || '')}</textarea><div class="sm" id="spm">${s.prompt.trim() ? '✔ محفوظ' : '⚠ لسه فاضي'}</div></div>
   <h3 style="margin:14px 4px 6px">📝 المنشورات — حط هنا كل مرة اللي هيشتغل عليه</h3>
-  <div class="card"><label>المادة / الموضوع وأفكارك (إنت صاحب الأفكار والرأي، والكاتب بيصيغها)</label><textarea id="wt" rows="7" placeholder="اكتب الموضوع، وأهم نقاطك، ورأيك…">${esc(cur.topic || '')}</textarea>
+  <div class="card"><label>① المادة / الموضوع وأفكارك (إنت صاحب الأفكار والرأي، والكاتب بيصيغها)</label><textarea id="wt" rows="7" placeholder="اكتب الموضوع، وأهم نقاطك، ورأيك…">${esc(cur.topic || '')}</textarea>
+  <label>② طريقة التنسيق (إطار شكلي بس — هاخد منه الشكل والترتيب، مش الأفكار ولا الكلام)</label><textarea id="wf" rows="5" placeholder="حط منشور قديم أو وصف الشكل: عنوان من سطرين، أقسام مرقّمة، أسئلة، خاتمة…">${esc(cur.fmt || '')}</textarea>
   <label>ملاحظات لهذا المنشور بس (اختياري)</label><input id="wn" value="${esc(cur.note || '')}" placeholder="مثال: قصير، أو اختم بسؤال">
   <label class="tg"><input type="checkbox" id="ws" ${cur.web ? 'checked' : ''}> 🔎 تأكد من المعلومات والمصادر من النت قبل الكتابة</label>
   <div class="row"><button class="btn p" id="wg" ${cur.busy ? 'disabled' : ''}>${cur.busy ? '⏳ بيكتب…' : '✍️ اكتب المنشور'}</button></div></div>
-  ${r ? `<div class="row"><button class="btn g" id="wc">📋 نسخ المنشور</button><button class="btn" id="wsv">💾 احفظه في السجل</button></div><div class="out" id="wo" contenteditable="true">${esc(r)}</div>
-  <div class="card"><label>عدّل عليه (اطلب تعديل محدد)</label><input id="wr" placeholder="مثال: اختصره، أو غيّر الافتتاحية، أو شيل الفقرة التالتة"><div class="row"><button class="btn" id="wrb" ${cur.busy ? 'disabled' : ''}>🔁 نفّذ التعديل</button></div></div>` : ''}
+  ${r ? `<h3 style="margin:14px 4px 6px">③ المنشور الناتج</h3><div class="row"><button class="btn g" id="wc">📋 نسخ المنشور</button><button class="btn" id="wsv">💾 احفظه في السجل</button></div><div class="out" id="wo" contenteditable="true">${esc(r)}</div>
+  <div class="card"><b>🧐 رأيي في المنتج</b><div class="sm">اضغط وأنا أقيّم المنشور بصراحة (قوته وضعفه وإيه اللي يتحسّن)، وبعدها قولّي عدّل إزاي.</div><div class="row"><button class="btn" id="wop" ${cur.busy ? 'disabled' : ''}>🧐 قيّم المنشور</button></div>${cur.opn ? `<div class="out" style="white-space:pre-wrap">${esc(cur.opn)}</div>` : ''}<label>عدّل عليه (اطلب تعديل محدد)</label><input id="wr" placeholder="مثال: اختصره، أو غيّر الافتتاحية، أو شيل الفقرة التالتة"><div class="row"><button class="btn" id="wrb" ${cur.busy ? 'disabled' : ''}>🔁 نفّذ التعديل</button></div></div>` : ''}
   <h3 style="margin:18px 4px 6px">📚 المنشورات (${postsOf(s.id).length}) — الأحدث فوق</h3>${postsOf(s.id).map(p => postCard(p, numOf(s.id, p))).join('') || '<div class="sm">لسه مفيش منشورات محفوظة في القسم ده.</div>'}`;
 }
 function cons() {
@@ -81,8 +82,9 @@ function bind() {
   A('#im', () => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json'; f.onchange = async () => { try { const d = JSON.parse(await f.files[0].text()); if (!d.sections) throw 0; S = Object.assign(S, d, { key: S.key }); mig(); save(); toast('✅ اتستورد'); go('home'); } catch (e) { toast('ملف مش صحيح'); } }; f.click(); });
   if (cur.v === 'write') {
     const spb = $('#sp'); if (spb) spb.onchange = () => { const sc = S.sections.find(x => x.id === cur.id); if (sc) { sc.prompt = spb.value; save(); const m = $('#spm'); if (m) m.textContent = '✔ محفوظ'; } };
-    const keep = () => { cur.topic = $('#wt').value; cur.note = $('#wn').value; cur.web = $('#ws').checked; };
+    const keep = () => { cur.fmt = $('#wf').value; cur.topic = $('#wt').value; cur.note = $('#wn').value; cur.web = $('#ws').checked; };
     A('#wg', () => { keep(); if (!cur.topic.trim()) return toast('اكتب الموضوع الأول'); gen(false); });
+    A('#wop', () => { keep(); cur.res = $('#wo').innerText; opine(); });
     A('#wc', () => copy($('#wo').innerText));
     A('#wsv', () => { const tx0 = $('#wo').innerText, sc = S.sections.find(x => x.id === cur.id); try { AF.out('منشورات/' + (sc ? sc.n : 'عام') + '/' + new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-') + '.txt', tx0); } catch (e) { } S.posts.unshift({ id: uid(), sid: cur.id, text: $('#wo').innerText, t: Date.now() }); S.posts = S.posts.slice(0, 300); save(); toast('اتحفظ في السجل'); });
     A('#wrb', () => { keep(); const r = $('#wr').value.trim(); if (!r) return toast('اكتب التعديل المطلوب'); cur.res = $('#wo').innerText; gen(r); });
@@ -102,10 +104,20 @@ ${s.prompt.trim() || '(لم تُحدد — اكتب بأسلوب واضح ومب
 - ما تضيفش حجج أو آراء أو معلومات من عندك. استخدم أفكاره هو بس. المعلومة الواقعية لازم تكون صحيحة، ولو مش متأكد علّمها بـ[للتأكد].
 - اكتب بنفس لغة الطلب.`;
 }
+async function opine() {
+  if (!S.key) { toast('حط مفتاح API الأول من ⚙'); return go('cfg'); }
+  cur.busy = true; render();
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': S.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model: S.model, max_tokens: 900, system: 'أنت محرر منشورات صريح. قيّم المنشور المعطى كمنتج نهائي بأسلوب مصري مباشر وقصير: (1) أقوى ما فيه، (2) أضعف ما فيه أو غير الواضح، (3) تعديلان أو ثلاثة مقترحة محددة. لا تجامل، ولا تعدّل النص نفسه، ولا تضف معلومات من عندك. اختم بسطر: قولّي أعدّل إزاي.', messages: [{ role: 'user', content: 'الموضوع:\n' + cur.topic + '\n\nالمنشور:\n' + cur.res }] }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error((j.error && j.error.message) || 'HTTP ' + r.status);
+    cur.opn = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim();
+  } catch (e) { toast('❌ ' + (e.message === 'Failed to fetch' ? 'مفيش اتصال بالإنترنت' : e.message)); }
+  cur.busy = false; render();
+}
 async function gen(revise) {
   if (!S.key) { toast('حط مفتاح API الأول من ⚙'); return go('cfg'); }
   const s = S.sections.find(x => x.id === cur.id); cur.busy = true; render();
-  const msgs = [{ role: 'user', content: `الموضوع وأفكاري:\n${cur.topic}${cur.note ? '\n\nملاحظات لهذا المنشور: ' + cur.note : ''}` }];
+  const msgs = [{ role: 'user', content: `الموضوع وأفكاري:\n${cur.topic}${cur.fmt && cur.fmt.trim() ? '\n\n=== طريقة التنسيق (إطار شكلي فقط: الهيكل والترتيب والعناوين والرموز. ممنوع تنقل أي فكرة أو معلومة أو جملة منه، وأفكاري أنا هي الأساس) ===\n' + cur.fmt : ''}${cur.note ? '\n\nملاحظات لهذا المنشور: ' + cur.note : ''}` }];
   if (revise) { msgs.push({ role: 'assistant', content: cur.res }); msgs.push({ role: 'user', content: 'عدّل المنشور حسب التالي وسلّمه كاملًا (النص فقط): ' + revise }); }
   const body = { model: S.model, max_tokens: 4000, system: sysPrompt(s), messages: msgs };
   if (cur.web && !revise) body.tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: 5 }];
@@ -120,7 +132,7 @@ async function gen(revise) {
       break;
     }
     if (!text) throw new Error('الرد فاضي، جرّب تاني');
-    cur.res = text;
+    cur.res = text; cur.opn = '';
   } catch (e) { toast('❌ ' + (e.message === 'Failed to fetch' ? 'مفيش اتصال بالإنترنت' : e.message)); }
   cur.busy = false; render();
 }

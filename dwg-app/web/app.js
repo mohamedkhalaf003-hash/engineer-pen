@@ -68,8 +68,9 @@ async function share(name, bytes) {
     const w = await FS.writeFile({ path: name, data: btoa(s), directory: 'CACHE' }); await SH.share({ title: name, url: w.uri, dialogTitle: 'حفظ / إرسال ' + name }); return true;
   } catch (e) { return false; }
 }
+const getBytes = async o => { if (o.bytes) return o.bytes instanceof Blob ? new Uint8Array(await o.bytes.arrayBuffer()) : o.bytes; if (o.rel) { const ab = await AF.read(o.rel); if (ab) return new Uint8Array(ab); } return null; };
 async function download(o) {
-  let bytes = o.bytes; if (!bytes && o.rel) { const ab = await AF.read(o.rel); if (ab) bytes = new Uint8Array(ab); }
+  const bytes = await getBytes(o);
   if (!bytes) { toast('الملف مش لاقيه — حوّل الملفات تاني'); return; }
   if (!(await share(o.name, bytes))) saveBlob(o.name, bytes);
 }
@@ -84,10 +85,10 @@ const crc32 = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = 
 function zip(files) {
   const enc = new TextEncoder(), parts = [], cen = []; let off = 0; const d = new Date(), dt = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)), dd = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate());
   for (const f of files) {
-    const nm = enc.encode(f.name), c = crc32(f.bytes), h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x800, true); h.setUint16(10, dt, true); h.setUint16(12, dd, true); h.setUint32(14, c, true); h.setUint32(18, f.bytes.length, true); h.setUint32(22, f.bytes.length, true); h.setUint16(26, nm.length, true);
+    const nm = enc.encode(f.name), c = f.crc, h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x800, true); h.setUint16(10, dt, true); h.setUint16(12, dd, true); h.setUint32(14, c, true); h.setUint32(18, f.len, true); h.setUint32(22, f.len, true); h.setUint16(26, nm.length, true);
     parts.push(new Uint8Array(h.buffer), nm, f.bytes);
-    const e = new DataView(new ArrayBuffer(46)); e.setUint32(0, 0x02014b50, true); e.setUint16(4, 20, true); e.setUint16(6, 20, true); e.setUint16(8, 0x800, true); e.setUint16(12, dt, true); e.setUint16(14, dd, true); e.setUint32(16, c, true); e.setUint32(20, f.bytes.length, true); e.setUint32(24, f.bytes.length, true); e.setUint16(28, nm.length, true); e.setUint32(42, off, true);
-    cen.push(new Uint8Array(e.buffer), nm); off += 30 + nm.length + f.bytes.length;
+    const e = new DataView(new ArrayBuffer(46)); e.setUint32(0, 0x02014b50, true); e.setUint16(4, 20, true); e.setUint16(6, 20, true); e.setUint16(8, 0x800, true); e.setUint16(12, dt, true); e.setUint16(14, dd, true); e.setUint32(16, c, true); e.setUint32(20, f.len, true); e.setUint32(24, f.len, true); e.setUint16(28, nm.length, true); e.setUint32(42, off, true);
+    cen.push(new Uint8Array(e.buffer), nm); off += 30 + nm.length + f.len;
   }
   const cs = cen.reduce((a, x) => a + x.length, 0), z = new DataView(new ArrayBuffer(22)); z.setUint32(0, 0x06054b50, true); z.setUint16(8, files.length, true); z.setUint16(10, files.length, true); z.setUint32(12, cs, true); z.setUint32(16, off, true);
   return new Blob([...parts, ...cen, new Uint8Array(z.buffer)]);
@@ -98,10 +99,10 @@ async function downloadAll() {
     if (window.dwgDesk && outs.every(o => o.rel)) { const r = await window.dwgDesk.exportAll(outs.map(o => o.rel)); if (r && r.dest) toast('✔ اتنسخ ' + r.n + ' ملف إلى ' + r.dest); return; }
     if (window.showDirectoryPicker) {
       const dir = await window.showDirectoryPicker({ mode: 'readwrite' }); let n = 0;
-      for (const o of outs) { let bytes = o.bytes; if (!bytes && o.rel) { const ab = await AF.read(o.rel); if (ab) bytes = new Uint8Array(ab); } if (!bytes) continue; const fh = await dir.getFileHandle(o.name, { create: true }), w = await fh.createWritable(); await w.write(bytes); await w.close(); n++; }
+      for (const o of outs) { const bytes = await getBytes(o); if (!bytes) continue; const fh = await dir.getFileHandle(o.name, { create: true }), w = await fh.createWritable(); await w.write(bytes); await w.close(); n++; }
       toast('✔ اتحفظ ' + n + ' ملف'); return;
     }
-    toast('بجهّز ملف ZIP…'); const files = []; for (const o of outs) { let bytes = o.bytes; if (!bytes && o.rel) { const ab = await AF.read(o.rel); if (ab) bytes = new Uint8Array(ab); } if (bytes) files.push({ name: o.name, bytes }); }
+    toast('بجهّز ملف ZIP…'); const files = []; for (const o of outs) { const bytes = await getBytes(o); if (bytes) files.push({ name: o.name, bytes: new Blob([bytes]), len: bytes.length, crc: crc32(bytes) }); }
     const blob = zip(files), name = 'تحويل-الأوتوكاد-' + stamp() + '.zip', u8 = new Uint8Array(await blob.arrayBuffer());
     if (!(await share(name, u8))) saveBlob(name, u8);
   } catch (e) { if (e && e.name !== 'AbortError') toast('❌ ' + (e.message || e)); }
@@ -142,7 +143,7 @@ async function one(it, want, threeD, folder, ver) {
   it.msg = isDxf ? 'تظبيط الـDXF' : 'DWG → DXF'; draw();
   try { const r = await toDxf(src, ver, isDxf ? 'fix' : 'dwg'); dxf = new Uint8Array(r.bytes); info = r.info; } finally { endWorker(); }
   it.ver = 'DXF ' + info.out + (info.src !== info.out ? ' (الأصل ' + info.src + ')' : '');
-  const put = async (name, bytes) => { const rel = folder + '/' + name, saved = await AF.write(rel, bytes); it.out.push({ name, size: bytes.length, rel: saved ? rel : null, bytes: saved ? null : bytes }); };
+  const put = async (name, bytes) => { const rel = folder + '/' + name, saved = await AF.write(rel, bytes); it.out.push({ name, size: bytes.length, rel: saved ? rel : null, bytes: saved ? null : new Blob([bytes]) }); };
   if (want.includes('dxf')) await put(base + (isDxf ? '_' + info.out : '') + '.dxf', dxf);
   if (want.includes('dxfs')) { it.msg = 'DXF آمن'; draw(); const sd = await toSafeDxf(dxf, base, big); await put(base + '_safe.dxf', sd); }
   if (want.includes('dgn')) { it.msg = 'DXF → DGN'; draw(); const dgn = await toDgn(dxf, base, threeD, big); await put(base + '.dgn', dgn); }

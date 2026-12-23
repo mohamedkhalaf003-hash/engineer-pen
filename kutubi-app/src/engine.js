@@ -58,7 +58,7 @@ export function planChunks(wcs) {
   return ch.map(c => Object.assign(c, { tree: null, ok: 0 }));
 }
 async function summarizeChunk(b, i, signal) {
-  const c = b.chunks[i], ratio = Math.max(25, +CFG.minr || 25) / 100, need = Math.ceil(c.w * ratio), sys = (b.kind === 'sharia' ? CFG.ps : CFG.pf) + PEOPLE_RULE + STYLE_RULE;
+  const c = b.chunks[i], ratio = Math.max(b.ratio ? 5 : 25, +(b.ratio || CFG.minr) || 25) / 100, need = Math.ceil(c.w * ratio), sys = (b.kind === 'sharia' ? CFG.ps : CFG.pf) + PEOPLE_RULE + STYLE_RULE + (b.ofmt ? '\n\n=== الشكل النهائي المطلوب للملخص (التزم به في التنسيق والهيكل فقط) ===\n' + b.ofmt : '');
   let prev = ''; for (let k = i - 1; k >= Math.max(0, i - 6); k--) { if (b.chunks[k].tree) { prev = b.chunks[k].tree.slice(-3).map(n => n.t).join(' | '); break; } }
   const pages = await pagesRange(b.id, c.a, c.b); let body = ''; pages.forEach((t, k) => { body += `\n[ص ${c.a + k}]\n${t}\n`; });
   const head = `الكتاب: ${b.title}\nالجزء ${i + 1} من ${b.chunks.length} (الصفحات ${c.a}–${c.b})\n${prev ? 'آخر عناوين جزء سابق (للاستمرار في نفس السياق): ' + prev + '\n' : ''}عدد كلمات النص: ${c.w}\nالحد الأدنى المطلوب للملخص: ${need} كلمة (${Math.round(ratio * 100)}% من النص) — كلما كان الملخص أوفى كان أفضل.\n\n===== نص الكتاب =====`;

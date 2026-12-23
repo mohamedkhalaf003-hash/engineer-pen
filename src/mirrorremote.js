@@ -43,9 +43,9 @@ export function createRemote({ dev, code, onMsg, onSeen, onLost }) {
     if (lastSeen && Date.now() - lastSeen > 25000 && Date.now() - lastKa > 20000) { lastKa = Date.now(); q.push({ t: 'ka' }); }
     if (lastSeen && Date.now() - lastSeen > 120000) { lastSeen = 0; onLost(); }
   }
-  /* سريع (1.2 ث) أول دقيقتين ولما فيه اتصال شغّال، وبعدها 4 ث. الطلبات الفاضية (304) مش بتتحسب من حد GitHub */
-  const loop = async () => { if (!on) return; try { await tick(); } catch (e) { } if (on) tm = setTimeout(loop, (Date.now() - t0 < 120000 || lastSeen) ? 1200 : 4000); };
-  const soonFlush = () => { if (fl || !on) return; fl = setTimeout(() => { fl = null; flush(); }, 250); };
+  /* سريع جداً (0.5 ث) لما فيه اتصال شغّال، 0.9 ث أول دقيقتين، وبعدها 3.5 ث. الطلبات الفاضية (304) مش بتتحسب من حد GitHub */
+  const loop = async () => { if (!on) return; try { await tick(); } catch (e) { } if (on) tm = setTimeout(loop, lastSeen ? 500 : (Date.now() - t0 < 120000 ? 900 : 3500)); };
+  const soonFlush = () => { if (fl || !on) return; fl = setTimeout(() => { fl = null; flush(); }, 40); };
   return {
     get on() { return on; },
     start() { if (on) return; on = true; seen = new Set(); lastSeen = 0; etag = null; t0 = Date.now(); q.push({ t: 'hi', rem: 1, name: 'جهاز' }); clearTimeout(tm); loop(); },

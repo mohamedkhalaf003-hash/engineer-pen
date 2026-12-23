@@ -9,6 +9,22 @@ module.exports.register = ({ app, ipcMain, shell, root: ROOTNAME, short: SHORT, 
     const b = base(root); fs.mkdirSync(b, { recursive: true });
     return b;
   };
+  /* تنضيف سطح المكتب: أي فولدر قديم عملته النسخ السابقة بيتنقل (من غير مسح) لمكان مخفي، فيفضل على السطح الأيقونة بس */
+  app.whenReady().then(() => {
+    try {
+      const desk = app.getPath('desktop'), dest = path.join(app.getPath('userData'), 'legacy-desktop');
+      const names = [...new Set([ROOTNAME, 'انجينيرمنت', 'خطتي', 'كتب', 'مراجعة مشاريع', 'منشوراتي', 'تحويل الأوتوكاد'].filter(Boolean))];
+      for (const n of names) {
+        const src = path.join(desk, n);
+        let st; try { st = fs.statSync(src); } catch (e) { continue; }
+        if (!st.isDirectory()) continue;
+        fs.mkdirSync(dest, { recursive: true });
+        let to = path.join(dest, n); if (fs.existsSync(to)) to += '-' + Date.now();
+        try { fs.renameSync(src, to); } catch (e) { try { fs.cpSync(src, to, { recursive: true }); fs.rmSync(src, { recursive: true, force: true }); } catch (e2) { } }
+        try { const cf = path.join(app.getPath('userData'), 'folders.json'); const c = JSON.parse(fs.readFileSync(cf, 'utf8')); if (c.root && path.normalize(c.root).toLowerCase().startsWith(path.normalize(src).toLowerCase())) { c.root = path.join(to, path.normalize(c.root).slice(path.normalize(src).length)); fs.writeFileSync(cf, JSON.stringify(c)); } } catch (e) { }
+      }
+    } catch (e) { }
+  });
   module.exports.base = base; module.exports.ensure = ensure;
   /* لو اختصار سطح المكتب اتمسح (مثلاً بعد تحديث)، يرجّعه بنفس الأيقونة */
   if (app.isPackaged && process.platform === 'win32' && !process.env.PORTABLE_EXECUTABLE_FILE && SHORT) app.whenReady().then(() => {

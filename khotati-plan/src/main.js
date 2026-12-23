@@ -530,6 +530,7 @@ function vHome() {
   return `
 <div class="cov"><img src="hero.jpg" alt=""><div class="cvt"><b>${DAYS[di]}</b><span>${d.getDate()} ${MONTHS_AR[d.getMonth()]} ${d.getFullYear()} م</span><span class="hj">${hij(d)}</span><div class="nx" id="nx">${nextTxt()}</div></div></div>
 <div class="lcb" id="lcb">${locHtml()}</div>
+<div class="card smt" id="smt">${smartHtml()}</div>
 <div class="wkb">${wk.join('')}</div>
 ${dhikrCard()}
 <div class="tiles"><button data-tab="quran"><i>📖</i>المصحف الملوّن</button><button data-adk="sabah"><i>🌅</i>أذكار الصباح</button><button data-adk="masa"><i>🌙</i>أذكار المساء</button><button data-adk="nawm"><i>😴</i>أذكار النوم</button><button data-adk="salat"><i>🕌</i>بعد الصلاة</button><button data-tab="today"><i>✅</i>جدول اليوم</button><button data-isl="tasbih"><i>📿</i>المسبحة</button><button data-isl="qibla"><i>🧭</i>القبلة</button><button data-isl="hijri"><i>🗓</i>المناسبات الهجرية</button><button data-isl="hadith"><i>📜</i>الأحاديث</button></div>
@@ -649,11 +650,66 @@ const clk = () => { const d = new Date(); return d.toLocaleTimeString('ar-u-nu-l
 const WXC = c => c === 0 ? ['☀️', 'صافي'] : c <= 2 ? ['⛅', 'غائم جزئياً'] : c === 3 ? ['☁️', 'غائم'] : c <= 48 ? ['🌫️', 'ضباب / غبار'] : c <= 57 ? ['🌦️', 'رذاذ'] : c <= 67 ? ['🌧️', 'مطر'] : c <= 77 ? ['❄️', 'ثلج'] : c <= 82 ? ['🌧️', 'زخات مطر'] : ['⛈️', 'عواصف رعدية'];
 function wxHtml() { const w = S.wx; if (!w) return '<div class="lr3"><span class="lw">🌡️ جارٍ جلب الحرارة…</span></div>'; const [ic, tx] = WXC(w.code); return `<div class="lr3"><span class="lt1">${ic} ${Math.round(w.temp)}°</span><span class="lw">${tx}<br><small>يُحَس كأنها ${Math.round(w.feel)}° • رطوبة ${Math.round(w.hum)}%</small></span></div>`; }
 function locHtml() { const L = S.loc, nm = L && L.area ? L.area : (L ? 'موقعي' : place()[0]); const co = L && L.lat != null ? `${(+L.lat).toFixed(5)}° ، ${(+L.lng).toFixed(5)}°` : ''; return `<div class="lr1"><span class="lp">📍</span><span class="lnm">${nm}</span><span class="lcc" id="lcc">${clk()}</span></div><div class="lr2">${L && L.city && L.city !== nm ? `<span class="lcy">${L.city}</span>` : ''}${co ? `<span class="lco" dir="ltr">${co}</span>` : ''}</div>${wxHtml()}`; }
+
+/* ===== مساعد يومك الذكي: طقس + غبار + أشعة + GPS + الصلاة + جدولك ===== */
+async function wxExtra(la, lo) {
+  const x = {};
+  try { const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=wind_speed_10m&daily=uv_index_max,precipitation_probability_max,temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto`); const j = await r.json(); if (j.current) x.wind = j.current.wind_speed_10m; if (j.daily) { x.uv = (j.daily.uv_index_max || [])[0]; x.rain = (j.daily.precipitation_probability_max || [])[0]; x.tmax = (j.daily.temperature_2m_max || [])[0]; x.tmin = (j.daily.temperature_2m_min || [])[0]; } } catch (e) { }
+  try { const r = await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${la}&longitude=${lo}&current=us_aqi,pm10,dust`); const c = (await r.json()).current; if (c) { x.aqi = c.us_aqi; x.pm10 = c.pm10; x.dust = c.dust; } } catch (e) { }
+  return x;
+}
+function smartTips() {
+  const d = new Date(), h = d.getHours(), now = h * 60 + d.getMinutes(), w = S.wx, x = (w && w.x) || {}, T = [];
+  const feel = w ? w.feel : null, dow = d.getDay();
+  const hd = +new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { day: 'numeric' }).format(d);
+  if (feel != null) {
+    if (feel >= 42) T.push(['🥵', 'الحر شديد (محسوس ' + Math.round(feel) + '°): ماتقفش في الشمس من 11 لـ4، واشرب مية كل ساعة، وشغل الموقع يتأجل لو ينفع.']);
+    else if (feel >= 36) T.push(['🌡️', 'الجو حر (محسوس ' + Math.round(feel) + '°): خد مية معاك واشرب على فترات، وخلّي الشغل بره الصبح بدري أو بعد العصر.']);
+    else if (feel <= 12) T.push(['🧥', 'الجو بارد (محسوس ' + Math.round(feel) + '°): البس طبقات، خصوصاً بدري الصبح.']);
+  }
+  if (x.uv != null && x.uv >= 8) T.push(['🕶️', 'الأشعة فوق البنفسجية عالية (' + Math.round(x.uv) + '): نضارة وواقي شمس وكاب لو هتنزل موقع.']);
+  if ((x.aqi != null && x.aqi > 100) || (x.pm10 != null && x.pm10 > 150) || (x.dust != null && x.dust > 150)) T.push(['😷', 'غبار/تلوث عالي النهارده' + (x.aqi != null ? ' (AQI ' + Math.round(x.aqi) + ')' : '') + ': ماسك لو هتتأخر بره، وخلّي التمرين جوّه.']);
+  if (x.rain != null && x.rain >= 50) T.push(['🌧️', 'احتمال مطر ' + Math.round(x.rain) + '%: الطرق ممكن تتزحم، ومواقع المشاريع والحفريات محتاجة حذر، وتأكد إن اللوحات والكابلات مأمّنة.']);
+  if (x.wind != null && x.wind >= 35) T.push(['💨', 'رياح قوية (' + Math.round(x.wind) + ' كم/س): مفيش شغل على سلالم أو سقالات أو رافعات النهارده.']);
+  if (w && w.code >= 95) T.push(['⛈️', 'عواصف رعدية: بلاش شغل كهرباء مكشوف بره، وخلّي الأجهزة مفصولة.']);
+  /* الصلاة والتركيز */
+  try {
+    const pr = []; for (let k = 0; k < 2; k++) for (const [n, t] of prayers(addDays(d, k))) if (n !== 'الشروق') pr.push([n, t]);
+    const nxt = pr.find(p => p[1] > d), prv = [...pr].reverse().find(p => p[1] <= d);
+    if (nxt) {
+      const m = Math.round((nxt[1] - d) / 6e4);
+      if (m <= 25) T.push(['🕌', 'فاضل ' + m + ' د على ' + nxt[0] + ': خلّص اللي في إيدك وتوضّا، ودور على أقرب مسجد.']);
+      else if (m >= 75 && h >= 5 && h < 22 && !(nxt[0] === 'العشاء' && m > 180)) T.push(['🎯', 'عندك نافذة تركيز ' + Math.floor(m / 60) + ' س' + (m % 60 ? ' و' + (m % 60) + ' د' : '') + ' قبل ' + nxt[0] + ': ده وقت الشغل الثقيل (تصميم/مراجعة)، والموبايل صامت.']);
+    }
+    const mg = prayers(d).find(p => p[0] === 'المغرب'); if (mg && mg[1] > d && h >= 7) { const m = Math.round((mg[1] - d) / 6e4); if (m < 180) T.push(['🌇', 'الضوء الطبيعي ينتهي بعد ' + Math.floor(m / 60) + ' س و' + (m % 60) + ' د (المغرب ' + hm(mg[1]) + '): زيارات الموقع خلّصها قبله.']); }
+    if (feel != null && feel >= 34 && prv && nxt) { const asr = prayers(d).find(p => p[0] === 'العصر'); if (asr && asr[1] > d) T.push(['🚶', 'لو هتمشي أو تتمرن: بعد العصر أو بعد المغرب، مش دلوقتي.']); }
+  } catch (e) { }
+  /* جدولك */
+  try { const left = daySched(d).filter(r => r.to > now); if (left.length) T.push(['📋', 'فاضل ' + left.length + ' بند في جدول النهارده، وأقربهم: ' + (left[0].t || '') + ' الساعة ' + fromM(left[0].from) + '.']); else if (h >= 16) T.push(['🌿', 'خلّصت جدولك — وقت راحة أو مراجعة بكرة.']); } catch (e) { }
+  /* سنن اليوم */
+  if (dow === 5) T.push(['📿', 'يوم الجمعة: سورة الكهف، وكثرة الصلاة على النبي ﷺ، وساعة الإجابة قبل المغرب.']);
+  if (dow === 1 || dow === 4) T.push(['🌙', 'النهارده ' + (dow === 1 ? 'الإثنين' : 'الخميس') + ': صيام مستحب لو نويت.']);
+  if (hd >= 13 && hd <= 15) T.push(['🌕', 'الأيام البيض (' + hd + ' هجري): صيامها مستحب.']);
+  if (h >= 22 || h < 4) T.push(['😴', 'الوقت متأخر: نام بدري علشان قيام الفجر ويوم بكرة، وأذكار النوم.']);
+  return T;
+}
+function smartHtml() {
+  const T = smartTips(), w = S.wx, x = (w && w.x) || {};
+  const ch = [];
+  if (x.tmax != null) ch.push('🌡️ ' + Math.round(x.tmin) + '–' + Math.round(x.tmax) + '°');
+  if (x.uv != null) ch.push('☀️ UV ' + Math.round(x.uv));
+  if (x.wind != null) ch.push('💨 ' + Math.round(x.wind) + ' كم/س');
+  if (x.aqi != null) ch.push('🫁 AQI ' + Math.round(x.aqi));
+  if (x.rain != null) ch.push('🌧️ ' + Math.round(x.rain) + '%');
+  const gps = S.loc && S.loc.lat != null ? '<small class="gp">📡 مبني على موقعك الحالي (GPS)</small>' : '<small class="gp">⚠ شغّل الموقع علشان النصايح تبقى دقيقة</small>';
+  return `<b>🧠 مساعد يومك</b>${ch.length ? '<div class="chs">' + ch.map(c => '<span>' + c + '</span>').join('') + '</div>' : ''}${T.length ? T.map(t => `<div class="tp"><i>${t[0]}</i><span>${esc(t[1])}</span></div>`).join('') : '<div class="sm">مفيش حاجة مهمة دلوقتي — يوم هادي 🌿</div>'}${gps}`;
+}
+const smartRefresh = () => { const e = $('#smt'); if (e) e.innerHTML = smartHtml(); };
 let wxBusy = false;
 async function wxUpdate(force) {
   const la = S.loc ? S.loc.lat : S.set.lat, lo = S.loc ? S.loc.lng : S.set.lng; if (la == null || lo == null || wxBusy) return;
-  const w = S.wx; if (!force && w && Date.now() - w.t < 600000 && distKm(w.lat, w.lng, la, lo) < 5) return; wxBusy = true;
-  try { const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code&timezone=auto`); const c = (await r.json()).current; if (c && c.temperature_2m != null) { S.wx = { lat: la, lng: lo, t: Date.now(), temp: c.temperature_2m, feel: c.apparent_temperature, hum: c.relative_humidity_2m, code: c.weather_code }; save(); const b = $('#lcb'); if (b) b.innerHTML = locHtml(); } } catch (e) { }
+  const w = S.wx; if (!force && w && w.x && Date.now() - w.t < 600000 && distKm(w.lat, w.lng, la, lo) < 5) return; wxBusy = true;
+  try { const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code&timezone=auto`); const c = (await r.json()).current; if (c && c.temperature_2m != null) { S.wx = { lat: la, lng: lo, t: Date.now(), temp: c.temperature_2m, feel: c.apparent_temperature, hum: c.relative_humidity_2m, code: c.weather_code }; S.wx.x = await wxExtra(la, lo); save(); const b = $('#lcb'); if (b) b.innerHTML = locHtml(); smartRefresh(); } } catch (e) { }
   wxBusy = false;
 }
 let locBusy = false;
@@ -1096,7 +1152,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { re
 addEventListener('pagehide', () => { try { persist(); } catch (e) { } });
 addEventListener('offline', () => toast('📴 مفيش إنترنت — خطتي شغالة عادي وبياناتك محفوظة على الجهاز'));
 addEventListener('online', () => { toast('🌐 رجع الاتصال'); try { syncNow(); } catch (e) { } });
-setInterval(() => { const c = $('#lcc'); if (c) c.textContent = clk(); }, 1000); setInterval(() => { if (!document.hidden) locUpdate(); }, 180000); setTimeout(() => locUpdate(), 1500); setTimeout(() => wxUpdate(), 2500); setInterval(() => { if (!document.hidden) wxUpdate(); }, 600000);
+setInterval(() => { const c = $('#lcc'); if (c) c.textContent = clk(); }, 1000); setInterval(smartRefresh, 60000); setInterval(() => { if (!document.hidden) locUpdate(); }, 180000); setTimeout(() => locUpdate(), 1500); setTimeout(() => wxUpdate(), 2500); setInterval(() => { if (!document.hidden) wxUpdate(); }, 600000);
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#lcb')) locUpdate(true); });
 syncNow(); setInterval(() => syncNow(), 60000);
 

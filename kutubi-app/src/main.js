@@ -4,11 +4,14 @@ import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { S, CFG, CFG0, saveCfg, $, esc, uid, NATIVE, toast, wc, tx, dbAll, dbDel, save, putFile, trPut, trGet, pgPut, inkGet, inkPut, bookById, isDone, nodeWords, treeOf, sumWords, walk, getNode, loadTrees, peopleIndex, parseMd, toMd, toHtml, fmtT, BS, authorsOf } from './core.js';
 import { ndHtml, nodeSheet, toggleOpen, toggleCg } from './tree.js';
-import { isImg, extOf } from './parse.js';
+import { isImg, extOf, extractText } from './parse.js';
 import { hooks, enqueue, stopRun, resumeAll, findBook } from './engine.js';
 import { openReader, openPair, renderCollect, inkOf } from './reader.js';
 
 const newBook = (title, fmt) => ({ id: uid(), title, kind: 'fikr', t: Date.now(), status: 'prep', fmt, np: 0, words: 0, chunks: [], hl: {}, open: [], cg: [], v2: 1, rd: 0, wc: [] });
+const OF = { tree: ['🌳 شجري (الافتراضي)', ''], bul: ['• نقاط مركّزة', 'نقاط مركّزة: كل فكرة في نقطة قصيرة واحدة، بدون فقرات طويلة، وعنوان واضح لكل فصل.'], pro: ['📝 فقرات متصلة', 'فقرات متصلة: اكتب الملخص كنص متصل بفقرات قصيرة مترابطة تحت عناوين الفصول، بدون تفريع كثير.'], tab: ['📊 جداول ونقاط', 'جداول ونقاط: لخّص التعريفات والمقارنات في جداول، والباقي في نقاط قصيرة.'], smp: ['📄 زي النموذج اللي برفعه', ''] };
+S.cs = S.cs || { file: null, ratio: 25, of: 'tree', smp: null };
+const csPanel = () => { const c = S.cs; return `<div class="card cz"><b>🎯 تلخيص مخصص</b><div class="sm">٣ خانات: الكتاب، نسبة التلخيص، والشكل النهائي</div><label>① الكتاب</label><label class="btn" for="cbk">${c.file ? '📘 ' + esc(c.file.name) : '📂 اختار الكتاب اللي هتلخّصه'}</label><input id="cbk" type="file" hidden><label>② نسبة التلخيص (٪ من صفحات الكتاب)</label><input id="crt" type="number" min="5" max="80" value="${c.ratio}"><label>③ الشكل النهائي</label><select id="cof">${Object.entries(OF).map(([k, v]) => `<option value="${k}"${c.of === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select><label class="btn" for="csm">${c.smp ? '📄 النموذج: ' + esc(c.smp.name) : '📄 ارفع ملف نموذج للشكل (اختياري)'}</label><input id="csm" type="file" hidden><button class="btn p" data-a="cgo" style="width:100%;margin-top:10px">▶ ابدأ التلخيص</button></div>`; };
 const ratioOf = b => Math.round(sumWords(b) / (b.words || 1) * 100);
 const pagesEq = b => b.np ? Math.round(sumWords(b) / ((b.words || 1) / b.np)) : 0;
 const doneN = b => b.chunks.filter(isDone).length;
@@ -49,7 +52,7 @@ function vLib() {
     if (S.au) { const a = au.find(x => x.key === S.au); list = a ? `<div class="row"><button class="btn" data-au="">‹ كل المؤلفين</button><b>✍️ ${esc(a.name)}</b><span class="sm">${a.books.length} كتاب</span></div>` + a.books.map(bcard).join('') : ''; }
     else list = au.map(a => `<div class="at" data-au="${esc(a.key)}"><div class="bt">✍️ ${esc(a.name)} <span class="pg">${a.books.length} كتاب</span></div><div class="sm">${a.books.slice(0, 4).map(b => esc(b.title.slice(0, 28))).join(' • ')}${a.books.length > 4 ? ' …' : ''}</div>${a.key === '_' ? '<div class="sm">افتح الكتاب ← ⋮ ← «المؤلف» وحدّد الاسم، أو سيبه وهو هيتعرّف عليه لوحده.</div>' : ''}</div>`).join('');
   }
-  return `<header><div><b>كتبي</b><small>ارفع الكتاب وسيبه — ملخص شجري + قارئ + تظليل</small></div><button class="ib" data-a="set">⚙</button></header>${banner()}
+  return `<header><div><b>كتبي</b><small>ارفع الكتاب وسيبه — ملخص شجري + قارئ + تظليل</small></div><button class="ib" data-a="set">⚙</button></header>${banner()}${csPanel()}
 <div class="row"><label class="btn p" for="fb">📚 رفع كتب (أي صيغة)</label><button class="btn" data-a="reader">📖 القارئ</button><label class="btn" for="fmd">📥 ملخص جاهز</label><button class="btn" data-a="find">🔎 دوّر على كتاب</button></div>
 <input id="fb" type="file" multiple hidden><input id="fmd" type="file" accept=".md,.txt,.json" hidden>
 <div class="tabs"><button data-lt="all" class="${lt === 'all' ? 'on' : ''}">📚 كل الكتب</button><button data-lt="auth" class="${lt === 'auth' ? 'on' : ''}">✍️ ركن المؤلف</button></div>${list}
@@ -77,7 +80,7 @@ function progCard(b) {
   if (!total) return '';
   if (d < total) return `<div class="card"><div class="sm">${d} من ${total} جزء • ملخص ${ratioOf(b)}%</div><div class="pb"><i style="width:${Math.round(d / total * 100)}%"></i></div>${CFG.key ? '<div class="row"><button class="btn p" data-a="go">▶️ كمّل التلخيص</button></div>' : '<div class="sm">⚠ حط مفتاح Claude مرة واحدة من ⚙ وهيكمّل لوحده.</div>'}${err ? `<div class="sm" style="color:#fca5a5">${esc(err.err)}</div>` : ''}</div>`;
   if (b.webDone) return '<div class="card"><div class="sm">🌐 الملخص ده اتجمّع من الإنترنت لأن الكتاب نفسه فيه مشكلة — راجع المصادر في كل نقطة.</div></div>';
-  return `<div class="card"><div class="sm">${total} جزء • ملخص ${ratioOf(b)}% من الكتاب (≈ ${pagesEq(b)} من ${b.np || '؟'} صفحة)${ratioOf(b) < 25 && b.np ? ' ⚠ أقل من 25%' : ''}${short ? ' • ' + short + ' جزء أقل من النسبة' : ''}</div></div>`;
+  return `<div class="card"><div class="sm">${total} جزء • ملخص ${ratioOf(b)}% من الكتاب (≈ ${pagesEq(b)} من ${b.np || '؟'} صفحة)${ratioOf(b) < (b.ratio || 25) && b.np ? ' ⚠ أقل من 25%' : ''}${short ? ' • ' + short + ' جزء أقل من النسبة' : ''}</div></div>`;
 }
 function vBook() {
   const b = S.cur, tabs = [['sum', '🌳 الملخص'], ['ppl', '👥 الأعلام'], ['col', '⭐ تظليلاتي'], ['bm', '🔖 علاماتي']];
@@ -110,7 +113,11 @@ function sheet(id) { nodeSheet(S.cur, id, () => { const y = $('#app').scrollTop;
 const app = $('#app');
 app.addEventListener('change', async e => {
   const t = e.target;
-  if (t.id === 'fb') { const f = [...t.files]; t.value = ''; if (f.length) await ingest(f); }
+  if (t.id === 'cbk') { S.cs.file = t.files[0] || null; t.value = ''; render(); }
+  else if (t.id === 'csm') { const f = t.files[0]; t.value = ''; if (f && extOf(f.name) === 'pdf') toast('النموذج لازم يكون Word أو نص أو epub — حوّل الـPDF الأول'); else if (f) { try { const tx = (await extractText(f)); S.cs.smp = { name: f.name, text: String(typeof tx === 'string' ? tx : (tx && tx.text) || '').slice(0, 6000) }; S.cs.of = 'smp'; render(); } catch (er) { toast('مقدرتش أقرا النموذج'); } } }
+  else if (t.id === 'crt') S.cs.ratio = Math.max(5, Math.min(80, +t.value || 25));
+  else if (t.id === 'cof') { S.cs.of = t.value; if (t.value === 'smp' && !S.cs.smp) toast('ارفع ملف النموذج من الزرار اللي تحته'); }
+  else if (t.id === 'fb') { const f = [...t.files]; t.value = ''; if (f.length) await ingest(f); }
   else if (t.id === 'fmd') { const f = t.files[0]; t.value = ''; if (f) await addSummary(f); }
   else if (t.id === 'frs') { const f = t.files[0]; t.value = ''; if (f) await restore(f); }
 });
@@ -143,6 +150,7 @@ async function act(a) {
   const b = S.cur;
   if (a === 'set') { S.view = 'set'; render(); }
   else if (a === 'back') { S.view = 'lib'; S.cur = null; render(); }
+  else if (a === 'cgo') { const c = S.cs; if (!c.file) { toast('اختار الكتاب الأول'); return; } if (!CFG.key) { toast('حط مفتاح Claude في ⚙ الأول'); return; } const instr = c.of === 'smp' ? (c.smp ? 'الشكل المطلوب مطابق لهذا النموذج في الهيكل والترتيب وأسلوب الكتابة والتنسيق فقط، ولا تنقل محتواه:\n' + c.smp.text : '') : OF[c.of][1]; const f = c.file; c.file = null; await ingest([f], { ratio: c.ratio, ofmt: instr }); }
   else if (a === 'reader') { const bb = S.books.find(x => x.np); if (!bb) { toast('ارفع كتاب الأول'); return; } openReader(bb.id); }
   else if (a === 'read') openReader(b.id, b.lp || 1);
   else if (a === 'find') finder();
@@ -201,10 +209,10 @@ async function shareFile(name, text, mime) {
 }
 
 /* ---------- إضافة كتب ---------- */
-async function ingest(files) {
+async function ingest(files, opt) {
   const imgs = files.filter(isImg).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })), rest = files.filter(f => !isImg(f)); let last = null;
-  for (const f of rest) { const ext = extOf(f.name), b = newBook(f.name.replace(/\.[^.]+$/, ''), ext === 'pdf' ? 'pdf' : 'txt'); b.src = ext; await putFile(b.id, f); await save(b); S.books.push(b); enqueue(b.id); last = b; }
-  if (imgs.length) { const b = newBook(imgs.length === 1 ? imgs[0].name.replace(/\.[^.]+$/, '') : 'صور ' + new Date().toLocaleDateString('ar-EG'), 'img'); await putFile(b.id, imgs); await save(b); S.books.push(b); enqueue(b.id); last = b; }
+  for (const f of rest) { const ext = extOf(f.name), b = newBook(f.name.replace(/\.[^.]+$/, ''), ext === 'pdf' ? 'pdf' : 'txt'); b.src = ext; if (opt) Object.assign(b, opt); await putFile(b.id, f); await save(b); S.books.push(b); enqueue(b.id); last = b; }
+  if (imgs.length) { const b = newBook(imgs.length === 1 ? imgs[0].name.replace(/\.[^.]+$/, '') : 'صور ' + new Date().toLocaleDateString('ar-EG'), 'img'); if (opt) Object.assign(b, opt); await putFile(b.id, imgs); await save(b); S.books.push(b); enqueue(b.id); last = b; }
   if (last) { S.cur = last; S.view = 'book'; S.tab = 'sum'; render(); toast(files.length > 1 ? 'اترفعوا — هيتجهّزوا واحد ورا التاني' : 'اترفع — شغّال عليه'); }
 }
 async function readSummary(file) { const txt = await file.text(); if (/\.json$/i.test(file.name)) { const j = JSON.parse(txt); return Array.isArray(j) ? j : (j.nodes || j.tree || []); } return parseMd(txt); }
