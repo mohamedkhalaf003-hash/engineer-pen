@@ -10,6 +10,8 @@ export function entLines(e, h, mk) {
     case 'LINE': head('LINE', 'AcDbLine'); o.push('10', num(e.a[0]), '20', num(e.a[1]), '30', '0', '11', num(e.b[0]), '21', num(e.b[1]), '31', '0'); break;
     case 'POLY': head('LWPOLYLINE', 'AcDbPolyline'); o.push('90', String(e.pts.length), '70', e.closed ? '1' : '0'); for (const p of e.pts) { o.push('10', num(p[0]), '20', num(p[1])); if (p[2]) o.push('42', num(p[2])); } break;
     case 'CIRCLE': head('CIRCLE', 'AcDbCircle'); o.push('10', num(e.c[0]), '20', num(e.c[1]), '30', '0', '40', num(e.r)); break;
+    case 'ARC': head('ARC', 'AcDbCircle'); o.push('10', num(e.c[0]), '20', num(e.c[1]), '30', '0', '40', num(e.r)); if (mk) o.push('100', 'AcDbArc'); o.push('50', num(e.a0 * 180 / Math.PI), '51', num(e.a1 * 180 / Math.PI)); break;
+    case 'INSERT': head('INSERT', 'AcDbBlockReference'); o.push('2', e.name, '10', num(e.p[0]), '20', num(e.p[1]), '30', '0'); if ((e.sx || 1) !== 1 || (e.sy || 1) !== 1) o.push('41', num(e.sx || 1), '42', num(e.sy || 1), '43', num(Math.abs(e.sx || 1))); if (e.rot) o.push('50', num(e.rot * 180 / Math.PI)); if ((e.nc || 1) > 1 || (e.nr || 1) > 1) o.push('70', String(e.nc || 1), '71', String(e.nr || 1), '44', num(e.dc || 0), '45', num(e.dr || 0)); break;
     case 'TEXT': head('TEXT', 'AcDbText'); o.push('10', num(e.p[0]), '20', num(e.p[1]), '30', '0', '40', num(e.h), '1', esc(e.txt), '50', num((e.rot || 0) * 180 / Math.PI)); if (e.al || e.vl) o.push('72', String(e.al || 0), '11', num(e.p[0]), '21', num(e.p[1]), '31', '0'); if (mk) o.push('100', 'AcDbText'); if (e.vl) o.push('73', String(e.vl)); break;
     case 'DIMU': for (const s of dimEnts(e)) o.push(...entLines(s, h, mk)); break;
   }

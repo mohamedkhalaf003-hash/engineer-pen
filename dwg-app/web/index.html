@@ -42,7 +42,7 @@ label.o small{color:var(--mu);font-size:11.5px;margin-right:auto;text-align:left
 .ob{display:flex;gap:4px}.b{border:0;border-radius:11px;background:linear-gradient(180deg,#10b981,#059669);color:#fff;padding:10px 14px;font-size:14.5px;font-weight:700}.b.s{background:#1a4268;padding:10px 12px}
 #qh{margin-top:12px}#dlall{width:100%;padding:14px;border:0;border-radius:14px;background:linear-gradient(90deg,#10b981,#0d9488);color:#fff;font-size:16px;font-weight:800;box-shadow:0 6px 18px #10b98144}
 .l{margin-top:14px;display:flex;gap:8px}.l button{flex:1;background:#102f4f;color:#cfe8f8;border:1px solid var(--ln);border-radius:12px;padding:11px;font-size:14px}
-.note{margin-top:16px;font-size:12px;color:#7c9bbb;line-height:1.8}
+.tabs{display:flex;gap:8px;margin-top:14px}.tabs button{flex:1;padding:12px;border:1px solid var(--ln);border-radius:14px;background:#0b2239;color:var(--mu);font-size:15px;font-weight:700}.tabs button.on{background:linear-gradient(90deg,#0ea5e9,#2563eb);color:#fff;border-color:#38bdf8}.note{margin-top:16px;font-size:12px;color:#7c9bbb;line-height:1.8}
 #toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,30px);background:#020d1acc;border:1px solid #2a6a96;backdrop-filter:blur(6px);color:#fff;padding:10px 16px;border-radius:12px;opacity:0;transition:.25s;pointer-events:none;max-width:90%;z-index:9}#toast.show{opacity:1;transform:translate(-50%,0)}
 </style></head><body><main>
 <div class="top"><svg class="lg" viewBox="0 0 64 64" fill="none"><rect x="9" y="6" width="38" height="50" rx="5" fill="#0d2740" stroke="#22d3ee" stroke-width="2.4"/><path d="M36 6v11h11" stroke="#22d3ee" stroke-width="2.4" stroke-linejoin="round"/><path d="M17 28h22M17 36h14M17 44h18" stroke="#60a5fa" stroke-width="2.4" stroke-linecap="round"/><circle cx="46" cy="44" r="12" fill="#06182a" stroke="#fbbf24" stroke-width="2.4"/><path d="M40 44h12M46 38v12" stroke="#fbbf24" stroke-width="2.4" stroke-linecap="round"/></svg>
@@ -50,22 +50,24 @@ label.o small{color:var(--mu);font-size:11.5px;margin-right:auto;text-align:left
 <div class="chips"><span>⚡ دفعات لحد 100 ملف وأكتر</span><span>🔒 مفيش رفع لأي سيرفر</span><span>📐 DXF لحد 2013</span></div>
 <div id="drop"><svg viewBox="0 0 48 48" fill="none"><path d="M24 33V10M24 10l-8 8M24 10l8 8" stroke="#22d3ee" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 30v8a3 3 0 003 3h26a3 3 0 003-3v-8" stroke="#60a5fa" stroke-width="3" stroke-linecap="round"/></svg><b>اضغط هنا أو اسحب الملفات (أو فولدر كامل)</b><span id="fname">DWG — أو DXF لو عاوز DGN بس</span></div>
 <input id="file" type="file" multiple hidden>
-<div class="box"><h2>عاوز تطلّع إيه؟</h2>
-<label class="o"><input type="checkbox" name="fmt" value="pdf"> 📄 PDF <small>كل الـLayouts (الأوراق) في ملف واحد — ولو مفيش Layouts بيطلع الـModel</small></label>
-<div class="o" id="pdfo" style="padding-inline-start:26px"><label>الصفحات <select id="pscope"><option value="layouts" selected>كل الـLayouts</option><option value="model">الـModel فقط</option><option value="all">Model + الـLayouts</option></select></label>
-<label>الجودة <select id="pdpi"><option value="100">عادية</option><option value="150" selected>عالية</option><option value="200">أعلى</option></select></label>
-<label><input type="checkbox" id="pcomb"> PDF واحد لكل الملفات</label></div>
+<div class="tabs" id="mtabs"><button data-m="cad" class="on">📐 DXF / DGN</button><button data-m="pdf">📄 PDF</button></div>
+<div id="pcad"><div class="box"><h2>عاوز تطلّع إيه؟</h2>
 <label class="o"><input type="checkbox" name="fmt" value="dxf" checked> DXF <small>أوتوكاد — الأدق</small></label>
 <label class="o">إصدار الـDXF <select id="ver"><option value="2013" selected>2013 (يفتح في 2013 → 2017)</option><option value="2010">2010 (يفتح في 2010 → 2012)</option><option value="2007">2007 (يفتح في 2007 → 2009)</option></select></label>
 <label class="o"><input type="checkbox" name="fmt" value="dxfs"> DXF آمن <small>أعلى توافق — جرّبه لو الأول ما اتفتحش (البلوكات بتتفكك)</small></label>
 <label class="o"><input type="checkbox" name="fmt" value="dgn"> DGN <small>مايكروستيشن (V7)</small></label>
 <label class="o"><input type="checkbox" id="d3"> رسم 3D لـDGN <small>سيب فاضي للرسم المسطّح</small></label>
 <div id="hintdxf" class="note" hidden>الملف ده DXF أصلًا، فهيتحوّل لـDGN بس.</div></div>
+<button id="go" disabled>حوّل الكل</button></div>
+<div class="box" id="ppdf" hidden><h2>تحويل PDF (قسم لوحده)</h2>
+<p class="note" style="margin:0 0 8px">كل الأوراق في PDF واحد. لو الملف فيه Layouts بياخدها، ولو لأ بيدوّر على الإطارات/الأوراق جوه الـModel ويحط كل ورقة في صفحة لوحدها.</p>
+<div class="o" style="display:block"><label>الصفحات <select id="pscope"><option value="auto" selected>تلقائي (Layouts، وإلا قسّم الموديل لأوراق)</option><option value="layouts">كل الـLayouts بس</option><option value="sheets">الـModel مقسّم لأوراق</option><option value="model">الـModel صفحة واحدة</option><option value="all">Layouts + أوراق الـModel</option></select></label>
+<label>الجودة <select id="pdpi"><option value="100">عادية</option><option value="150" selected>عالية</option><option value="200">أعلى</option></select></label>
+<label class="o" style="padding:8px 0"><input type="checkbox" id="pcomb"> PDF واحد لكل الملفات</label></div>
+<button id="gopdf" disabled style="width:100%;margin-top:8px;padding:16px;border:0;border-radius:16px;color:#fff;font-size:18px;font-weight:800;background:linear-gradient(135deg,#0e7490,#2563eb)">📄 تحويل PDF</button></div>
 <input id="dir" type="file" webkitdirectory hidden>
 <div class="l"><button id="dirb" hidden>📂 اختيار فولدر</button><button id="clr">🗑 مسح القايمة</button></div>
 <div id="cnt"></div><div id="bar"><i id="pb"></i></div>
-<button id="go" disabled>حوّل الكل</button>
-<button id="gopdf" disabled style="margin-top:8px;font-size:17px;background:linear-gradient(135deg,#0e7490,#2563eb)">📄 تحويل PDF (كل الأوراق)</button>
 <div class="act"><button id="skp" hidden>⏭ تخطّي الملف ده</button><button id="stp" hidden>⏹ إيقاف</button></div>
 <div id="log">اختار ملفات الأول.</div>
 <div id="qh"><button id="dlall" title="تنزيل كل الملفات اللي اتحوّلت في مكان تختاره">⬇ تنزيل الكل</button></div>

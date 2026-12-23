@@ -161,7 +161,7 @@ async function one(it, want, threeD, folder, ver) {
   if (want.includes('dgn')) { it.msg = 'DXF → DGN'; draw(); const dgn = await toDgn(dxf, base, threeD, big); await put(base + '.dgn', dgn); }
 }
 async function go(only) {
-  if (busy) return; combined = []; const want = only || [...document.querySelectorAll('input[name=fmt]:checked')].map(x => x.value), threeD = $('#d3').checked, ver = +$('#ver').value;
+  if (busy) return; combined = []; const want = only || [...document.querySelectorAll('input[name=fmt]:checked')].map(x => x.value).filter(v => v !== 'pdf'), threeD = $('#d3').checked, ver = +$('#ver').value;
   if (!want.length) { toast('اختار DXF أو DGN (أو الاتنين)'); return; }
   busy = true; stop = false; const folder = stamp(), t0 = Date.now(); await AF.init(toast).catch(() => { });
   const tick = setInterval(() => { const it = items.find(x => x.st === 'run'); if (!it) return; const sc = document.querySelector('.it.run small'); if (sc) sc.textContent = human(it.file.size) + ' — ' + (it.msg || 'بيتحوّل…') + ' · ' + fmtSec(Math.round((Date.now() - it.t0) / 1000)); }, 1000);
@@ -217,3 +217,6 @@ async function libSheet() {
   }
 }
 { const b = document.createElement('button'); b.id = 'blib'; b.textContent = '📁 المحفوظات'; b.style.cssText = 'margin-top:8px;width:100%'; b.onclick = libSheet; const g = document.getElementById('gopdf'); g.parentNode.insertBefore(b, g.nextSibling); }
+
+/* ---------- تبويبات: DXF/DGN و PDF قسمين منفصلين ---------- */
+document.querySelectorAll('#mtabs button').forEach(b => b.onclick = () => { document.querySelectorAll('#mtabs button').forEach(x => x.classList.toggle('on', x === b)); $('#pcad').hidden = b.dataset.m !== 'cad'; $('#ppdf').hidden = b.dataset.m !== 'pdf'; });
