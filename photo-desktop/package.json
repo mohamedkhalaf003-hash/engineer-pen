@@ -1,0 +1,22 @@
+{
+  "name": "photo-desktop",
+  "productName": "استوديو الصور",
+  "version": "1.0.0",
+  "private": true,
+  "main": "main.js",
+  "description": "محرر صور بطبقات وفرش وتحديدات وإزالة عناصر",
+  "author": "Mohamed Khalaf",
+  "devDependencies": { "electron": "^33.0.0", "electron-builder": "^25.1.8" },
+  "build": {
+    "appId": "com.mohamed.photostudio.desktop",
+    "productName": "PhotoStudio",
+    "files": ["main.js", "app/**/*"],
+    "icon": "icon.png",
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }] },
+    "nsis": {
+      "oneClick": true, "perMachine": false, "allowToChangeInstallationDirectory": false,
+      "artifactName": "PhotoStudio-Setup.exe", "runAfterFinish": true, "deleteAppDataOnUninstall": false,
+      "createDesktopShortcut": "always", "createStartMenuShortcut": true, "shortcutName": "استوديو الصور"
+    }
+  }
+}
