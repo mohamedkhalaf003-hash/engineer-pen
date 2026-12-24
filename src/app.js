@@ -510,7 +510,7 @@ async function convert(g, quiet) {
 }
 function flushConv() { clearTimeout(convT); (S.active ? S.active.pages : []).forEach(g => { if (g.strokes.some(s => s.k)) convert(g, true); }); }
 function undo() {
-  const p = S.active; if (!p) return; const o = p.undo.pop(); if (!o) return;
+  const p = S.active; if (!p) return; const o = p.undo.pop(); if (!o) { toast('مفيش حاجة للتراجع عنها'); return; }
   if (o.t === 'add') o.g.strokes = o.g.strokes.filter(s => s !== o.s); else if (o.t === 'conv') { o.g.strokes = o.g.strokes.filter(s => s !== o.neu); o.g.strokes.push(...o.old); } else o.g.strokes.push(...o.s);
   redrawInk(o.g); autosave();
 }

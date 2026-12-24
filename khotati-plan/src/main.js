@@ -64,7 +64,8 @@ const KEY = 'khotati_v1';
 let S; try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { }
 S = S || {};
 for (const k of ['track', 'books', 'series', 'weeks', 'batches']) S[k] = S[k] || {};
-const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } };
+let pwarn = 0;
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { if (Date.now() - pwarn > 60000) { pwarn = Date.now(); try { toast('⚠️ مساحة التخزين ممتلئة — خد «نسخة احتياطية» من الإعدادات دلوقتي'); } catch (x) { } } } };
 function save() { if (S.sync) stamp0(); persist(); syncSoon(); try { AF.backup('khotati-backup.json', () => JSON.stringify(S, (k, v) => (k === 'sync' || k === 'mt' || k === 'sh') ? undefined : v)); } catch (e) { } }
 
 for (const k of ['ev', 'acts', 'ad', 'work']) S[k] = S[k] || {};
@@ -1148,6 +1149,7 @@ render(); sched(true).then(render);
 if (DESK()) { try { DESK().onFired(m => { toast(m); if (/^﷽/.test(m)) playSal(); }); } catch (e) { } setInterval(() => sched(), 300000); }
 else if (!Capacitor.isNativePlatform()) { setInterval(webTick, 15000); webTick(); }
 setInterval(() => { const n = $('#nx'); if (n && tab === 'today' && cur === iso(new Date())) n.innerHTML = nextTxt(); }, 30000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { try { persist(); } catch (e) { } } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); sched(); syncNow(); locUpdate(); } });
 addEventListener('pagehide', () => { try { persist(); } catch (e) { } });
 addEventListener('offline', () => toast('📴 مفيش إنترنت — خطتي شغالة عادي وبياناتك محفوظة على الجهاز'));
