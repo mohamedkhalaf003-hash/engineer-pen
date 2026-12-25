@@ -36,7 +36,20 @@ public class CrashGuard {
         final Context c = a.getApplicationContext();
         final Thread.UncaughtExceptionHandler old = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
-            try { StringWriter sw = new StringWriter(); e.printStackTrace(new PrintWriter(sw)); String st = sw.toString(); save(c, "عطل في كود التطبيق:\n" + st.substring(0, Math.min(1500, st.length()))); } catch (Throwable x) { }
+            boolean main = t == android.os.Looper.getMainLooper().getThread();
+            try {
+                Throwable r = e;
+                for (int k = 0; k < 12; k++) {
+                    Throwable n = r instanceof java.lang.reflect.InvocationTargetException ? ((java.lang.reflect.InvocationTargetException) r).getTargetException() : r.getCause();
+                    if (n == null || n == r) break; r = n;
+                }
+                StringBuilder sb = new StringBuilder("السبب الأصلي: " + r + "\n");
+                StackTraceElement[] fr = r.getStackTrace();
+                for (int k = 0; k < Math.min(8, fr.length); k++) sb.append("  at ").append(fr[k]).append("\n");
+                sb.append("الخيط: ").append(t.getName());
+                save(c, sb.toString());
+            } catch (Throwable x) { }
+            if (!main) return; /* عطل في خيط خلفي (بلجن) ما يقفلش التطبيق */
             if (old != null) old.uncaughtException(t, e);
         });
     }
