@@ -507,3 +507,107 @@ window.addEventListener('keyup', e => { if (e.key === ' ') space = false; });
 setInterval(() => { if (sel) inv(); }, 1200);
 window.__ps = { get D() { return D; }, get sel() { return sel; }, get F() { return F; }, V, O, setTool, newDoc, undo, redo, selAll, deselect, selClear, selFill, setFg: c => { fg = c; $('fg').value = c; }, runRemove, imgAct, flatten, selInvert, hist, act, toDoc, toast, get tool() { return tool; } };
 buildTools(); buildOpt(); $('hint').textContent = HINT.brush; resize();
+
+/* ---------- الأمر الذكي (Claude بمفتاحك) ---------- */
+const AIK = 'ps_ai';
+const aiCfg = () => { try { return JSON.parse(localStorage.getItem(AIK) || '{}'); } catch (e) { return {}; } };
+const aiSave = o => { try { localStorage.setItem(AIK, JSON.stringify(Object.assign(aiCfg(), o))); } catch (e) { } };
+const AI_SYS = `You are the editing engine inside a photo editor (a simplified Photoshop). The user writes a command in Arabic (Egyptian) or English, and may attach the current canvas image and/or reference images.
+Reply with ONE JSON object only (no markdown fences, no text outside the JSON):
+{"say":"short reply in the user's language: what you did, or why you could not","ops":[ ...operations in order... ]}
+All x,y,w,h are fractions 0..1 of the canvas width/height unless stated. Colors are CSS hex.
+Operations:
+{"op":"adjust","br":-100..100,"ct":-100..100,"sa":-100..100,"hu":-180..180,"bl":0..30,"sh":0..100,"gray":bool,"sep":bool,"inv":bool}  applies to the active layer
+{"op":"autolevels"}
+{"op":"removebg","tol":3..80}  removes a plain background connected to the image corners
+{"op":"crop","x":0,"y":0,"w":1,"h":1}
+{"op":"resize","w":pixels,"h":pixels}
+{"op":"rotate","deg":90|-90|180}
+{"op":"flip","dir":"h"|"v"}
+{"op":"fill","color":"#hex"}  fills the active layer (or the selection)
+{"op":"text","text":"...","x":0.5,"y":0.5,"size":0.08,"color":"#ffffff","bold":true}  x,y = center; size = fraction of canvas height; multi-line with \\n
+{"op":"shape","kind":"rect"|"rrect"|"ellipse"|"line","x":0,"y":0,"w":0.5,"h":0.5,"fill":"#hex or null","stroke":"#hex or null","sw":0.005}  a line goes from (x,y) to (x+w,y+h)
+{"op":"svg","svg":"<svg xmlns=\\"http://www.w3.org/2000/svg\\" viewBox=\\"0 0 W H\\">...</svg>","x":0,"y":0,"w":1,"h":1,"name":"layer name"}  adds a vector drawing as a new layer
+{"op":"newdoc","w":pixels,"h":pixels,"bg":"#hex or null"}  works only when no document is open
+Rules:
+- "Make something similar to this reference" = build a faithful SVG recreation: same layout, proportions, colors, gradients, shapes and ALL text exactly as shown (Arabic text: font-family Tahoma, Arial, sans-serif; text-anchor and direction set properly). Use a viewBox with the canvas aspect ratio (or the reference's, with newdoc to match it when no document is open). Say honestly in "say" that it is a vector re-creation, not a photographic copy.
+- You cannot generate photographs. For photo-like requests, approximate with stylized vector art and say so.
+- SVG must be self-contained: no script, no external images or fonts. Keep it under about 14000 characters.
+- Prefer few operations. If the request is impossible or unclear, return "ops":[] and explain in "say". Never invent text that is not in the request or the reference.`;
+function aiPrep(c, mx = 1280) { const f = Math.min(1, mx / Math.max(c.width, c.height)), w = Math.max(1, Math.round(c.width * f)), h = Math.max(1, Math.round(c.height * f)), o = mk(w, h), g = o.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(c, 0, 0, w, h); return { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: o.toDataURL('image/jpeg', 0.85).split(',')[1] } }; }
+function aiJson(t) { t = String(t || '').replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim(); const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b < a) throw new Error('الرد مش JSON'); return JSON.parse(t.slice(a, b + 1)); }
+async function aiAsk(cmd, refs, useCur) {
+  const cfg = aiCfg(), content = [];
+  if (useCur && D) { content.push({ type: 'text', text: 'الصورة الحالية في المحرر (كل الطبقات مدموجة):' }, aiPrep(flatten(true))); }
+  refs.forEach((c, i) => { content.push({ type: 'text', text: `صورة مرجعية ${i + 1}:` }, aiPrep(c)); });
+  content.push({ type: 'text', text: JSON.stringify({ canvas: D ? { w: D.w, h: D.h, layers: D.layers.length, hasSelection: !!sel } : null, command: cmd }) });
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), 240000);
+  let r; try {
+    r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json', 'x-api-key': cfg.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model: cfg.model || 'claude-sonnet-5-6', max_tokens: 12000, system: AI_SYS, messages: [{ role: 'user', content }] }) });
+  } catch (e) { clearTimeout(to); throw new Error(e.name === 'AbortError' ? 'الذكاء اتأخر أوي (أكتر من 4 دقايق)' : 'مفيش اتصال بالنت'); }
+  clearTimeout(to); const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 401 ? 'مفتاح API غلط' : r.status === 429 ? 'وصلت للحد المسموح، جرّب بعد شوية' : (j.error && j.error.message) || ('خطأ ' + r.status));
+  const txt = (j.content || []).filter(x => x.type === 'text').map(x => x.text).join('');
+  if (j.stop_reason === 'max_tokens') throw new Error('الرد طويل أوي ووقف في النص، جرّب أمر أبسط');
+  return aiJson(txt);
+}
+const aiCol = (c, d) => /^#[0-9a-f]{3,8}$/i.test(c || '') ? c : d;
+const aiNum = (v, a, b, d) => { v = +v; return isFinite(v) ? clamp(v, a, b) : d; };
+function aiLayer(name) { const L = newLayer(name); structOp(() => { D.layers.push(L); D.active = D.layers.length - 1; }); return L; }
+async function aiOp(o) {
+  const op = o.op;
+  if (op === 'newdoc') { if (D) return 'تجاهلت «مستند جديد» لأن فيه مستند مفتوح'; newDoc(clamp(+o.w | 0 || 1080, 1, 8000), clamp(+o.h | 0 || 1080, 1, 8000), o.bg ? aiCol(o.bg, '#ffffff') : null); setTool(tool); return null; }
+  if (!D) { newDoc(1080, 1080, '#ffffff'); setTool(tool); }
+  commitFloat();
+  if (op === 'adjust') { const L = act(); applyOut(L, adjOut(L.cv, { br: aiNum(o.br, -100, 100, 0), ct: aiNum(o.ct, -100, 100, 0), sa: aiNum(o.sa, -100, 100, 0), hu: aiNum(o.hu, -180, 180, 0), bl: aiNum(o.bl, 0, 30, 0), sh: aiNum(o.sh, 0, 100, 0), gray: !!o.gray, sep: !!o.sep, inv: !!o.inv }, 1)); return null; }
+  if (op === 'autolevels') { autoLevels(); return null; }
+  if (op === 'removebg') { const L = act(); applyOut(L, bgOut(L.cv, { tol: aiNum(o.tol, 3, 80, 22), all: !!o.all }, 1)); return null; }
+  if (op === 'crop') { const x = Math.round(aiNum(o.x, 0, 1, 0) * D.w), y = Math.round(aiNum(o.y, 0, 1, 0) * D.h), w = Math.round(aiNum(o.w, 0.01, 1, 1) * D.w), h = Math.round(aiNum(o.h, 0.01, 1, 1) * D.h); cropTo(x, y, Math.max(2, Math.min(w, D.w - x)), Math.max(2, Math.min(h, D.h - y))); return null; }
+  if (op === 'resize') { const w = clamp(+o.w | 0, 1, 8000), h = clamp(+o.h | 0, 1, 8000); docOp(() => { for (const L of D.layers) { const t = clone(L.cv); L.cv.width = w; L.cv.height = h; L.ctx.drawImage(t, 0, 0, w, h); } D.w = w; D.h = h; sel = null; }); return null; }
+  if (op === 'rotate') { const d = +o.deg; if (d === 90) imgAct('rr'); else if (d === -90 || d === 270) imgAct('rl'); else if (Math.abs(d) === 180) { imgAct('rr'); imgAct('rr'); } return null; }
+  if (op === 'flip') { imgAct(o.dir === 'v' ? 'fv' : 'fh'); return null; }
+  if (op === 'fill') { const L = act(), col = aiCol(o.color, '#ffffff'), c = mk(D.w, D.h), g = c.getContext('2d'); g.fillStyle = col; g.fillRect(0, 0, D.w, D.h); applyOut(L, c); return null; }
+  if (op === 'text') {
+    const t = String(o.text || ''); if (!t.trim()) return null; const sz = Math.max(8, Math.round(aiNum(o.size, 0.01, 1, 0.08) * D.h)), L = aiLayer('نص'), g = L.ctx, lines = t.split('\n'), lh = sz * 1.3;
+    g.font = `${o.bold === false ? '' : 'bold '}${sz}px Tahoma, Arial, sans-serif`; g.fillStyle = aiCol(o.color, '#000000'); g.textAlign = 'center'; g.textBaseline = 'middle';
+    const cx = aiNum(o.x, 0, 1, 0.5) * D.w, cy = aiNum(o.y, 0, 1, 0.5) * D.h; lines.forEach((l, i) => g.fillText(l, cx, cy + (i - (lines.length - 1) / 2) * lh)); layersUI(); inv(); return null;
+  }
+  if (op === 'shape') {
+    const L = aiLayer('شكل'), g = L.ctx, x = aiNum(o.x, -1, 2, 0) * D.w, y = aiNum(o.y, -1, 2, 0) * D.h, w = aiNum(o.w, -2, 2, 0.5) * D.w, h = aiNum(o.h, -2, 2, 0.5) * D.h; g.lineWidth = Math.max(1, aiNum(o.sw, 0, 0.5, 0.005) * Math.max(D.w, D.h)); g.beginPath();
+    if (o.kind === 'ellipse') g.ellipse(x + w / 2, y + h / 2, Math.abs(w / 2), Math.abs(h / 2), 0, 0, Math.PI * 2); else if (o.kind === 'line') { g.moveTo(x, y); g.lineTo(x + w, y + h); } else if (o.kind === 'rrect' && g.roundRect) g.roundRect(x, y, w, h, Math.min(Math.abs(w), Math.abs(h)) * 0.2); else g.rect(x, y, w, h);
+    if (o.fill && o.kind !== 'line') { g.fillStyle = aiCol(o.fill, '#000'); g.fill(); } if (o.stroke || o.kind === 'line') { g.strokeStyle = aiCol(o.stroke || o.fill, '#000'); g.stroke(); } layersUI(); inv(); return null;
+  }
+  if (op === 'svg') {
+    let sv = String(o.svg || ''); if (!/<svg[\s>]/i.test(sv)) return 'رسم SVG ناقص'; sv = sv.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+\s*=\s*("[^"]*"|'[^']*')/gi, ''); if (!/xmlns=/.test(sv)) sv = sv.replace(/<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+    const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('الرسم مش مفهوم')); i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sv); });
+    const L = aiLayer(String(o.name || 'رسم ذكي').slice(0, 30)); L.ctx.drawImage(im, aiNum(o.x, -1, 2, 0) * D.w, aiNum(o.y, -1, 2, 0) * D.h, aiNum(o.w, 0.01, 4, 1) * D.w, aiNum(o.h, 0.01, 4, 1) * D.h); layersUI(); inv(); return null;
+  }
+  return 'أمر مش معروف: ' + op;
+}
+async function aiRun(cmd, refs, useCur) {
+  busy(true, 'الذكاء بيشتغل… (ممكن ياخد دقيقة)');
+  try {
+    const r = await aiAsk(cmd, refs, useCur), ops = Array.isArray(r.ops) ? r.ops.slice(0, 40) : [], notes = [];
+    for (const o of ops) { try { const n = await aiOp(o); if (n) notes.push(n); } catch (e) { notes.push((o.op || '?') + ': ' + (e.message || e)); } }
+    busy(false); fit(); layersUI(); inv(); toast((r.say || (ops.length ? 'تم' : 'مفيش حاجة اتنفذت')) + (notes.length ? ' — ' + notes.join('، ') : ''), 7000);
+  } catch (e) { busy(false); toast('الأمر الذكي: ' + (e.message || e), 6000); }
+}
+$('bAI').onclick = () => {
+  const c = aiCfg(), has = !!c.key;
+  dialog('✨ أمر ذكي', `${has ? '' : '<div class="row"><span>مفتاح Claude API</span></div><input type="password" id="aik" placeholder="sk-ant-…" style="width:100%;background:#1b1c1f;color:#fff;border:1px solid #44464c;border-radius:6px;padding:6px;direction:ltr"><div style="color:var(--mu);font-size:12px;margin:4px 0 8px">بيتحفظ على جهازك بس، وبيتكتب مرة واحدة.</div>'}
+ <textarea id="aic" rows="4" style="width:100%;background:#1b1c1f;color:#fff;border:1px solid #44464c;border-radius:6px;padding:6px" placeholder="اكتب الأمر… مثلًا: اعمل لي واحدة شبه دي بس بالألوان الزرقا / نوّر الصورة وأضف عنوان فوق / شيل الخلفية"></textarea>
+ <div class="row"><span>صور مرجعية (اختياري)</span><input type="file" id="aif" accept="image/*" multiple style="max-width:170px"></div>
+ <div class="row"><label><input type="checkbox" id="aicur" ${D ? 'checked' : 'disabled'}> ابعت الصورة الحالية</label></div>
+ <div class="row"><span>النموذج</span><select id="aim"><option value="claude-sonnet-5-6">متوازن (Sonnet)</option><option value="claude-opus-5-6">الأقوى (Opus)</option><option value="claude-haiku-5-5">الأسرع (Haiku)</option></select></div>
+ <div style="color:var(--mu);font-size:12px">الصور والأمر بيتبعتوا لـClaude أونلاين (باقي التطبيق أوفلاين). «شبه كذا» بيطلع رسم متجه مشابه مش نسخة فوتوغرافية. كل خطوة تتلغي بزر ↶.</div>${has ? '<div style="margin-top:6px"><a href="#" id="aiX" style="color:#a78bfa;font-size:12px">تغيير المفتاح</a></div>' : ''}`,
+    {
+      ok: 'نفّذ', onInit() { if ($('aim')) $('aim').value = c.model || 'claude-sonnet-5-6'; if ($('aiX')) $('aiX').onclick = e => { e.preventDefault(); aiSave({ key: '' }); $('dlg').style.display = 'none'; $('bAI').click(); }; setTimeout(() => $('aic') && $('aic').focus(), 60); },
+      async onOk() {
+        const cmd = $('aic').value.trim(); if (!cmd) { toast('اكتب الأمر الأول'); return false; }
+        if ($('aik')) { const k = $('aik').value.trim(); if (!/^sk-ant-/.test(k)) { toast('المفتاح لازم يبدأ بـ sk-ant-'); return false; } aiSave({ key: k }); }
+        aiSave({ model: $('aim').value }); const files = [...($('aif').files || [])].slice(0, 4), refs = [], useCur = $('aicur').checked && !!D;
+        for (const f of files) { try { const b = await decode(f); const c2 = mk(b.width, b.height); c2.getContext('2d').drawImage(b, 0, 0); refs.push(c2); } catch (e) { toast('مقدرتش أقرا صورة مرجعية'); } }
+        setTimeout(() => aiRun(cmd, refs, useCur), 30);
+      }
+    });
+};

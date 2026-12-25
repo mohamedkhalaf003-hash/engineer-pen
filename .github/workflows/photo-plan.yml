@@ -24,6 +24,25 @@ jobs:
       - run: mkdir www && cp -r web/* www/
       - run: npm install
       - run: npx cap add android
+      - name: Crash guard
+        run: |
+          D=android/app/src/main/java/com/mohamed/photostudio
+          sed "s/__PKG__/com.mohamed.photostudio/" "$GITHUB_WORKSPACE/common/CrashGuard.java" > $D/CrashGuard.java
+          cat > $D/MainActivity.java <<'JAVA'
+          package com.mohamed.photostudio;
+
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  CrashGuard.install(this);
+                  super.onCreate(savedInstanceState);
+                  CrashGuard.attach(this);
+              }
+          }
+          JAVA
       - name: Icons and version
         run: |
           echo '{"v":${{ github.run_number }}}' > www/version.json
