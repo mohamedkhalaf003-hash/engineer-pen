@@ -77,7 +77,24 @@ let PLAN = D.plan || DATA0.plan;
 PLAN.forEach((p, i) => { p.revit = i < 6 ? 'Revit' : ''; p.taf = i < 6 ? 'تفريغ دروس' : ''; });
 /* ---------- plan (from the workbook) ---------- */
 const NOTD = d => String(d || '').replace(/\r?\n/g, ' ');
-const wkTopic = (date, di) => { const w = weekFor(iso(date)); return w && w[WK[di]] ? w[WK[di]] : ''; };
+/* تأجيل تلقائي للمنهج: لو الجزء المقرر ما اتعلّمش «تم» يفضل هو نقطة الوقوف ويتأخر اللي بعده */
+const laneSlots = di => {
+  const key = WK[di]; if (!key) return [];
+  const out = [];
+  for (const w of D.weeks) { if (!w[key]) continue; let x = parse(w.frm); const e = parse(w.to); while (x <= e && dIdx(x) !== di) x = addDays(x, 1); if (x <= e) out.push({ k: iso(x), t: w[key] }); }
+  return out;
+};
+const shariaDone = k => ((S.track[k] || {}).s || {}).sharia === 'تم';
+const wkTopic = (date, di) => {
+  const k = iso(date), sl = laneSlots(di), pos = sl.findIndex(x => x.k === k);
+  if (pos < 0 || isNA('sharia', di)) { const w = weekFor(k); return w && w[WK[di]] ? w[WK[di]] : ''; }
+  const td = iso(new Date()); let idx = 0;
+  if (k <= td) { for (const x of sl) if (x.k < k && shariaDone(x.k)) idx++; }
+  else { for (const x of sl) { if (x.k < td) { if (shariaDone(x.k)) idx++; } else if (x.k < k && (x.k !== td || !['لم يتم', 'جزئي'].includes(((S.track[td] || {}).s || {}).sharia))) idx++; } }
+  if (idx >= sl.length) return '✅ خلّصت المقرر المحدد — مراجعة وتثبيت';
+  const prev = sl.slice(0, pos).reverse().find(x => x.k < k && x.k <= td), part = prev && ((S.track[prev.k] || {}).s || {}).sharia === 'جزئي' && idx === sl.slice(0, pos).filter(x => shariaDone(x.k)).length;
+  return (idx < pos ? '↪ مؤجَّل (متأخر ' + (pos - idx) + '): ' : '') + sl[idx].t + (part ? ' (تكملة اللي وقفت عنده)' : '');
+};
 const ITEMS = [
   { k: 'adhkar_m', t: 'أذكار الصباح', tm: '6:00 – 6:15', ic: '📿', plan: () => 'الأذكار + تسابيح + الصلاة على النبي ﷺ' },
   { k: 'walk_m', t: 'مشي صباحي', tm: '6:15 – 6:30', ic: '🚶', plan: () => '15 دقيقة قبل الخروج' },
