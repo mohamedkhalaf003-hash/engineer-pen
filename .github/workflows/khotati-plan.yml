@@ -67,6 +67,18 @@ jobs:
         run: |
           bash "$GITHUB_WORKSPACE/common/android-setup.sh" android com.mohamed.khotatiplan
           sed "s/__PKG__/com.mohamed.khotatiplan/" "$GITHUB_WORKSPACE/common/CrashGuard.java" > android/app/src/main/java/com/mohamed/khotatiplan/CrashGuard.java
+      - name: Capacitor plugin-thread safety patch
+        run: |
+          F=$(find . -path '*node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/Bridge.java' | head -1)
+          echo "patching $F"; test -n "$F"
+          python3 - "$F" <<'PY'
+          import sys
+          p=sys.argv[1]; s=open(p,encoding='utf-8').read()
+          old='throw new RuntimeException(ex);'
+          assert old in s, 'pattern missing'
+          s=s.replace(old,'try { Throwable r = ex; if (ex instanceof java.lang.reflect.InvocationTargetException && ((java.lang.reflect.InvocationTargetException) ex).getTargetException() != null) r = ((java.lang.reflect.InvocationTargetException) ex).getTargetException(); call.reject("plugin error: " + r); } catch (Exception ignored) { }',1)
+          open(p,'w',encoding='utf-8').write(s)
+          PY
       - run: npx cap sync android
       - name: Build release APK
         run: cd android && for i in 1 2 3; do ./gradlew assembleRelease --no-daemon && break; echo retry $i; sleep 45; done; test -f app/build/outputs/apk/release/app-release-unsigned.apk

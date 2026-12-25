@@ -834,7 +834,7 @@ function buildList(back = 0) {
     if (N.ev) (S.ev[key] || []).forEach(e => { if (e.rem && e.tm) { const [h, m] = e.tm.split(':').map(Number), at = atT(d, h, m); evn++; add(50000 + evn, at, '📅 ' + e.t, hij(d), 'plan'); if (pT > 0) add(70000 + evn, new Date(at.getTime() - pT * 6e4), `⏰ بعد ${pT} د: 📅 ${e.t}`, hij(d), 'plan', 1); } });
   }
   list.sort((a, b) => a.schedule.at - b.schedule.at);
-  return list.slice(0, 480);
+  return list.slice(0, 400);
 }
 const isElectron = /Electron/i.test(navigator.userAgent);
 let wl = [], wlT = 0; const fired = new Set();

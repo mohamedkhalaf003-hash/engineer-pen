@@ -24,6 +24,18 @@ jobs:
       - run: mkdir www && cp -r web/* www/
       - run: npm install
       - run: npx cap add android
+      - name: Capacitor plugin-thread safety patch
+        run: |
+          F=$(find . -path '*node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/Bridge.java' | head -1)
+          echo "patching $F"; test -n "$F"
+          python3 - "$F" <<'PY'
+          import sys
+          p=sys.argv[1]; s=open(p,encoding='utf-8').read()
+          old='throw new RuntimeException(ex);'
+          assert old in s, 'pattern missing'
+          s=s.replace(old,'try { Throwable r = ex; if (ex instanceof java.lang.reflect.InvocationTargetException && ((java.lang.reflect.InvocationTargetException) ex).getTargetException() != null) r = ((java.lang.reflect.InvocationTargetException) ex).getTargetException(); call.reject("plugin error: " + r); } catch (Exception ignored) { }',1)
+          open(p,'w',encoding='utf-8').write(s)
+          PY
       - name: Crash guard
         run: |
           D=android/app/src/main/java/com/mohamed/photostudio
