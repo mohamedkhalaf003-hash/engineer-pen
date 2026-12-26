@@ -1,4 +1,5 @@
 import DHK from './dhikr100.json';
+import { hasAI } from './cli.js';
 import { isOwner } from '../../common/owner.js';
 const OWN = isOwner('kutubi');
 import { appFolder } from '../../common/appfolder.js';
@@ -63,6 +64,7 @@ function vLib() {
 }
 function vSet() {
   return `<header><button class="ib" data-a="back">‹</button><b>الإعدادات</b><span></span></header>
+${window.kutubiCLI ? `<div class="card"><label><input type="checkbox" id="cli" ${CFG.cli ? 'checked' : ''}> استخدم Claude Code المثبّت على اللابتوب (من غير مفتاح — بيشتغل بحسابك على Claude)</label><div class="row"><button class="btn p" data-a="cliLogin">🔗 ربط حسابي</button><button class="btn" data-a="cliTest">🧪 اختبار</button></div><div class="sm">«ربط حسابي»: لو Claude Code مش متسطب بيتسطّب لوحده، وبعدها بيفتح المتصفح تسجّل بإيميلك مرة واحدة. بعد كده فعّل الخانة واضغط 💾 حفظ. مش بيقرا الصور (الـOCR يفضل محلي).</div></div>` : ''}
 <div class="card"><label>مفتاح Claude API (للتلخيص)</label><input id="k" type="password" value="${esc(CFG.key)}" placeholder="sk-ant-..."><div class="sm">بيتحفظ على جهازك بس. بتحطه مرة واحدة والباقي أوتوماتيك.</div>
 <label>الموديل</label><input id="m" type="text" value="${esc(CFG.model)}">
 <label>أقل نسبة للملخص من الكتاب (٪) — الحد الأدنى 25</label><input id="mr" type="number" min="25" max="80" value="${CFG.minr}">
@@ -153,14 +155,15 @@ async function act(a) {
   const b = S.cur;
   if (a === 'set') { S.view = 'set'; render(); }
   else if (a === 'back') { S.view = 'lib'; S.cur = null; render(); }
-  else if (a === 'cgo') { const c = S.cs; if (!c.file) { toast('اختار الكتاب الأول'); return; } if (!CFG.key) { toast('حط مفتاح Claude في ⚙ الأول'); return; } const instr = c.of === 'smp' ? (c.smp ? 'الشكل المطلوب مطابق لهذا النموذج في الهيكل والترتيب وأسلوب الكتابة والتنسيق فقط، ولا تنقل محتواه:\n' + c.smp.text : '') : OF[c.of][1]; const f = c.file; c.file = null; await ingest([f], { ratio: c.ratio, ofmt: instr }); }
+  else if (a === 'cgo') { const c = S.cs; if (!c.file) { toast('اختار الكتاب الأول'); return; } if (!hasAI()) { toast('حط مفتاح Claude في ⚙ الأول'); return; } const instr = c.of === 'smp' ? (c.smp ? 'الشكل المطلوب مطابق لهذا النموذج في الهيكل والترتيب وأسلوب الكتابة والتنسيق فقط، ولا تنقل محتواه:\n' + c.smp.text : '') : OF[c.of][1]; const f = c.file; c.file = null; await ingest([f], { ratio: c.ratio, ofmt: instr }); }
   else if (a === 'reader') { const bb = S.books.find(x => x.np); if (!bb) { toast('ارفع كتاب الأول'); return; } openReader(bb.id); }
   else if (a === 'read') openReader(b.id, b.lp || 1);
   else if (a === 'find') finder();
   else if (a === 'pair') openPair(b.id, b.lp || 1);
   else if (a === 'web') { b.web = 1; b.webDone = 0; b.err = null; await save(b); enqueue(b.id); render(); }
-  else if (a === 'savecfg') { CFG.key = $('#k').value.trim(); CFG.model = $('#m').value.trim() || CFG0.model; CFG.minr = Math.max(25, +$('#mr').value || 25); CFG.chunk = Math.max(1500, +$('#ck').value || 5000); CFG.par = Math.max(1, Math.min(6, +$('#par').value || 3)); CFG.ocr = $('#ocr').value; ['y', 'g', 'p', 'b'].forEach(c => CFG.cl[c] = $('#cl' + c).value.trim() || CFG0.cl[c]); CFG.pf = $('#pf').value; CFG.ps = $('#ps').value; saveCfg(); toast('اتحفظ'); resumeAll(); }
+  else if (a === 'savecfg') { CFG.cli = !!($('#cli') && $('#cli').checked); CFG.key = $('#k').value.trim(); CFG.model = $('#m').value.trim() || CFG0.model; CFG.minr = Math.max(25, +$('#mr').value || 25); CFG.chunk = Math.max(1500, +$('#ck').value || 5000); CFG.par = Math.max(1, Math.min(6, +$('#par').value || 3)); CFG.ocr = $('#ocr').value; ['y', 'g', 'p', 'b'].forEach(c => CFG.cl[c] = $('#cl' + c).value.trim() || CFG0.cl[c]); CFG.pf = $('#pf').value; CFG.ps = $('#ps').value; saveCfg(); toast('اتحفظ'); resumeAll(); }
   else if (a === 'rpf') { CFG.pf = CFG0.pf; $('#pf').value = CFG.pf; } else if (a === 'rps') { CFG.ps = CFG0.ps; $('#ps').value = CFG.ps; }
+  else if (a === 'cliTest' || a === 'cliLogin') { const K = window.kutubiCLI; if (!K) return; try { let c = await K.check(); if (a === 'cliLogin') { if (!c.ok) { toast('Claude Code مش متسطب — بسطّبه دلوقتي (دقيقة أو اتنين)…', 8000); await K.install(); c = await K.check(); if (!c.ok) { toast('التسطيب ما نجحش — ثبّت Claude Code من claude.ai/download وجرب تاني', 9000); return; } } toast('هيفتح المتصفح — سجّل بنفس إيميل Claude بتاعك', 9000); await K.login(); } else if (!c.ok) { toast('Claude Code مش متسطب — اضغط «ربط حسابي»', 7000); return; } toast('بختبر الاتصال…', 20000); const r = await K.run({ prompt: 'رد بكلمة واحدة: تمام', model: '' }); toast(r.ok ? '✅ شغال: ' + String(r.text).slice(0, 40) + ' — فعّل الخانة واضغط حفظ' : '⚠️ ' + r.msg, 9000); } catch (e) { toast('خطأ: ' + (e.message || e), 8000); } }
   else if (a === 'bk') await backup();
   else if (a === 'open') { b.open = []; walk(treeOf(b), (n, id) => { if (n.c && n.c.length) b.open.push(id); }); await save(b); $('#bd').innerHTML = vSum(); }
   else if (a === 'close') { b.open = []; await save(b); $('#bd').innerHTML = vSum(); }

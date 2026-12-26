@@ -2,6 +2,7 @@ import * as pdfjs from 'pdfjs-dist/build/pdf.min.mjs';
 import workerText from './worker.js';
 import { S, CFG, wc, save, bookById, getFile, putFile, pgGet, pgPut, pagesRange, trPut, toast, fmtT, nodeWords, isDone, loadTrees, BASE_RULES, KIND_FIKR, KIND_SHARIA, PEOPLE_RULE, STYLE_RULE, BS } from './core.js';
 import { extractText, extOf, paginate, guessKind } from './parse.js';
+import { apiFetch, hasAI } from './cli.js';
 export { pdfjs };
 export const hooks = { patch() { }, render() { } };
 
@@ -24,7 +25,7 @@ export async function dropPool() { if (_pool) { try { await _pool.terminate(); }
 async function claudeOcr(c, signal) {
   const content = [{ type: 'text', text: 'انسخ نص هذه الصورة حرفيًا كما هو بالعربية (مع التشكيل والآيات والأحاديث كما هي)، بدون تلخيص ولا تعليق. لو الصورة فاضية اكتب سطرًا فارغًا.' }, { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.78).split(',')[1] } }];
   for (let a = 0; a < 3; a++) {
-    let r; try { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal, headers: hdr(), body: JSON.stringify({ model: CFG.model, max_tokens: 6000, messages: [{ role: 'user', content }] }) }); } catch (e) { if (e.name === 'AbortError') throw e; await sleep(4000); continue; }
+    let r; try { r = await apiFetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal, headers: hdr(), body: JSON.stringify({ model: CFG.model, max_tokens: 6000, messages: [{ role: 'user', content }] }) }); } catch (e) { if (e.name === 'AbortError') throw e; await sleep(4000); continue; }
     if (r.status === 429 || r.status >= 500) { await sleep(8000 * (a + 1)); continue; }
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error((j.error && j.error.message) || ('خطأ ' + r.status)); return (j.content || []).map(x => x.text || '').join('').trim();
   }
@@ -38,10 +39,10 @@ const hdr = () => ({ 'content-type': 'application/json', 'x-api-key': CFG.key, '
 const nodeSchema = d => { const o = { type: 'object', properties: { t: { type: 'string' }, d: { type: 'string' }, ev: { type: 'array', items: { type: 'string' } }, p: { type: 'string' } }, required: ['t'] }; if (d > 0) o.properties.c = { type: 'array', items: nodeSchema(d - 1) }; return o; };
 const TOOL = { name: 'submit', description: 'سلّم الشجرة الكاملة للجزء وفهرس الأعلام', input_schema: { type: 'object', properties: { nodes: { type: 'array', items: nodeSchema(4) }, people: { type: 'array', items: { type: 'object', properties: { n: { type: 'string' }, b: { type: 'string' }, w: { type: 'string' }, r: { type: 'string' }, p: { type: 'string' } }, required: ['n'] } } }, required: ['nodes'] } };
 async function callClaude(system, user, signal) {
-  if (!CFG.key) throw Object.assign(new Error('حط مفتاح Claude في الإعدادات'), { fatal: 1 });
+  if (!hasAI()) throw Object.assign(new Error('حط مفتاح Claude في الإعدادات'), { fatal: 1 });
   for (let a = 0; a < 6; a++) {
     let r;
-    try { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal, headers: hdr(), body: JSON.stringify({ model: CFG.model, max_tokens: 16000, system, tools: [TOOL], tool_choice: { type: 'tool', name: 'submit' }, messages: [{ role: 'user', content: user }] }) }); }
+    try { r = await apiFetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal, headers: hdr(), body: JSON.stringify({ model: CFG.model, max_tokens: 16000, system, tools: [TOOL], tool_choice: { type: 'tool', name: 'submit' }, messages: [{ role: 'user', content: user }] }) }); }
     catch (e) { if (e.name === 'AbortError') throw e; if (a === 5) throw new Error('مفيش اتصال بالإنترنت'); await sleep(5000 * (a + 1)); continue; }
     if (r.status === 429 || r.status === 529 || r.status >= 500) { if (a === 5) throw new Error('الخدمة مشغولة (' + r.status + ')'); const ra = +r.headers.get('retry-after') || 0; await sleep(Math.max(ra * 1000, 10000 * (a + 1))); continue; }
     const j = await r.json().catch(() => ({}));
@@ -125,7 +126,7 @@ async function summarizeAll(b, sig) {
 const META = { name: 'meta', description: 'بيانات الكتاب', input_schema: { type: 'object', properties: { author: { type: 'string', description: 'اسم المؤلف كما هو على الغلاف أو أول الكتاب، فارغ إن لم يظهر' }, book_title: { type: 'string' }, kind: { type: 'string', enum: ['fikr', 'sharia'], description: 'فكري أو شرعي' }, readable: { type: 'boolean', description: 'هل النص المعطى مقروء ومفهوم وسليم؟' }, issue: { type: 'string', description: 'لو غير مقروء: ما المشكلة' } }, required: ['author', 'kind', 'readable'] } };
 async function callMeta(user, signal) {
   for (let a = 0; a < 3; a++) {
-    let r; try { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal, headers: hdr(), body: JSON.stringify({ model: CFG.model, max_tokens: 800, system: 'استخرج بيانات الكتاب من النص المعطى فقط. لا تخمّن اسم مؤلف غير ظاهر.', tools: [META], tool_choice: { type: 'tool', name: 'meta' }, messages: [{ role: 'user', content: user }] }) }); } catch (e) { if (e.name === 'AbortError') throw e; await sleep(3000); continue; }
+    let r; try { r = await apiFetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal, headers: hdr(), body: JSON.stringify({ model: CFG.model, max_tokens: 800, system: 'استخرج بيانات الكتاب من النص المعطى فقط. لا تخمّن اسم مؤلف غير ظاهر.', tools: [META], tool_choice: { type: 'tool', name: 'meta' }, messages: [{ role: 'user', content: user }] }) }); } catch (e) { if (e.name === 'AbortError') throw e; await sleep(3000); continue; }
     if (r.status === 429 || r.status >= 500) { await sleep(6000 * (a + 1)); continue; }
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error((j.error && j.error.message) || ('خطأ ' + r.status));
     const tu = (j.content || []).find(x => x.type === 'tool_use'); return tu && tu.input;
@@ -137,7 +138,7 @@ async function metaStep(b, sig) {
   S.running.msg = 'بتعرّف على الكتاب (المؤلف والنوع)…'; hooks.patch();
   const first = (await pagesRange(b.id, 1, Math.min(b.np, 3))).map(x => x.slice(0, 2500)).join('\n---\n'), last = (await pagesRange(b.id, b.np, b.np))[0] || '';
   if (!b.author && !b.authorSet) b.author = authorGuess(first);
-  if (CFG.key) { try { const m = await callMeta(`اسم الملف: ${b.title}\n\nأول صفحات الكتاب:\n${first}\n\nآخر صفحة:\n${last.slice(0, 800)}`, sig); if (m) { if (!b.authorSet && m.author && m.author.length < 80) b.author = m.author.trim(); if (!b.kindUser && m.kind) b.kind = m.kind; if (m.readable === false) b.problem = 'النص ده مش واضح/مش مقروء كويس' + (m.issue ? ' (' + m.issue + ')' : ''); } } catch (e) { if (e.name === 'AbortError') throw e; } }
+  if (hasAI()) { try { const m = await callMeta(`اسم الملف: ${b.title}\n\nأول صفحات الكتاب:\n${first}\n\nآخر صفحة:\n${last.slice(0, 800)}`, sig); if (m) { if (!b.authorSet && m.author && m.author.length < 80) b.author = m.author.trim(); if (!b.kindUser && m.kind) b.kind = m.kind; if (m.readable === false) b.problem = 'النص ده مش واضح/مش مقروء كويس' + (m.issue ? ' (' + m.issue + ')' : ''); } } catch (e) { if (e.name === 'AbortError') throw e; } }
   const per = b.np ? b.words / b.np : 0;
   if (b.words < 200 || (b.np >= 5 && per < 12)) { b.problem = 'مقدرتش أطلّع نص كافي من الكتاب ده (' + b.words + ' كلمة بس)'; b.severe = 1; }
   else if (b.np >= 5 && per < 40 && !b.problem) b.problem = 'النص المستخرج قليل (متوسط ' + Math.round(per) + ' كلمة للصفحة) — ممكن الكتاب فيه رسومات أو صور';
@@ -146,12 +147,12 @@ async function metaStep(b, sig) {
 
 /* ---------- لو الكتاب فيه مشكلة: من الإنترنت ---------- */
 async function webStep(b, sig) {
-  if (!CFG.key) throw Object.assign(new Error('حط مفتاح Claude في الإعدادات'), { fatal: 1 });
+  if (!hasAI()) throw Object.assign(new Error('حط مفتاح Claude في الإعدادات'), { fatal: 1 });
   S.running.msg = 'الكتاب ده فيه مشكلة معايا — بدوّر عليه في الإنترنت…'; S.running.pct = 20; hooks.patch();
   const q = `ابحث على الإنترنت عن كتاب «${b.title}»${b.author ? ' للمؤلف ' + b.author : ''} (فهرسه، أبوابه وفصوله بترتيبها، ملخصاته، ونصه إن وُجد من مصدر موثوق). اكتب نتائج مفصّلة ومنظمة بترتيب أبواب الكتاب: لكل باب/فصل أهم أفكاره وأدلته، مع ذكر المصدر (الرابط) لكل معلومة. لا تخترع؛ وإن لم تجد معلومات كافية فاذكر ذلك صراحة.`;
   let messages = [{ role: 'user', content: q }], text = '';
   for (let k = 0; k < 6; k++) {
-    const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: sig, headers: hdr(), body: JSON.stringify({ model: CFG.model, max_tokens: 8000, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 10 }], messages }) });
+    const r = await apiFetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: sig, headers: hdr(), body: JSON.stringify({ model: CFG.model, max_tokens: 8000, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 10 }], messages }) });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(/web search/i.test((j.error && j.error.message) || '') ? 'البحث على الإنترنت مش مفعّل في حساب Claude بتاعك (Console)' : ((j.error && j.error.message) || 'خطأ ' + r.status)), { fatal: 1 });
     text += (j.content || []).filter(x => x.type === 'text').map(x => x.text).join('\n') + '\n';
     if (j.stop_reason === 'pause_turn') { messages = [messages[0], { role: 'assistant', content: j.content }]; continue; } break;
@@ -165,11 +166,11 @@ async function webStep(b, sig) {
 
 /* ---------- البحث عن كتاب (اسم أو رابط) ---------- */
 export async function findBook(q, sig) {
-  if (!CFG.key) throw new Error('حط مفتاح Claude الأول من ⚙');
+  if (!hasAI()) throw new Error('حط مفتاح Claude الأول من ⚙');
   const ask = `ابحث على الإنترنت عن هذا الكتاب (قد يكون اسم كتاب أو رابط): ${q}\n\nحدّد: العنوان الصحيح والمؤلف، وهل الكتاب متاح مجانًا بشكل قانوني (مثل: مؤلفه أتاحه مجانًا، أو ملك عام، أو نسخة رسمية مجانية من الناشر أو المؤلف أو مكتبة رقمية معروفة) أم هو بمقابل فقط أم غير معروف، مع روابط فعلية وجدتها في بحثك (لا تخترع رابطًا). لا تُدرج روابط لنسخ مقرصنة.\nاختم ردك بكتلة JSON واحدة فقط بهذا الشكل بدون أي نص بعدها:\n{"title":"","author":"","free":"yes|no|unknown","summary":"سطرين عن الكتاب","links":[{"url":"","label":"","note":"مجاني/مدفوع/معاينة"}]}`;
   let messages = [{ role: 'user', content: ask }], text = '';
   for (let k = 0; k < 5; k++) {
-    const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: sig, headers: hdr(), body: JSON.stringify({ model: CFG.model, max_tokens: 3000, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 6 }], messages }) });
+    const r = await apiFetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: sig, headers: hdr(), body: JSON.stringify({ model: CFG.model, max_tokens: 3000, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 6 }], messages }) });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(/web search/i.test((j.error && j.error.message) || '') ? 'البحث على الإنترنت مش مفعّل في حساب Claude بتاعك (Console)' : ((j.error && j.error.message) || 'خطأ ' + r.status));
     text = (j.content || []).filter(x => x.type === 'text').map(x => x.text).join('\n');
     if (j.stop_reason === 'pause_turn') { messages = [messages[0], { role: 'assistant', content: j.content }]; continue; } break;
@@ -197,10 +198,10 @@ async function pipeline(b) {
     if (b.web && !b.webDone) { try { if (await webStep(b, sig)) toast('خلص «' + b.title.slice(0, 30) + '» من الإنترنت ✅'); } catch (e) { if (e.name === 'AbortError') throw e; b.err = e.message; await save(b); toast('الإنترنت: ' + e.message); } }
     else if (b.webDone) { }
     else if (!b.chunks.length) { toast('مفيش نص في الكتاب'); }
-    else if (!CFG.key) { toast('حط مفتاح Claude مرة واحدة من ⚙ وهيكمّل لوحده'); }
+    else if (!hasAI()) { toast('حط مفتاح Claude مرة واحدة من ⚙ وهيكمّل لوحده'); }
     else { const ok = await summarizeAll(b, sig); if (ok) toast('خلص تلخيص «' + b.title.slice(0, 30) + '» ✅'); }
   } catch (e) { if (e.name !== 'AbortError') { toast('وقف: ' + (e.message || e)); if (!b.prepDone) { b.err = e.message; await save(b); } } }
   await dropPool(); S.running = null; S.abort = null; hooks.render();
 }
 export const stopRun = () => { if (S.abort) S.abort.abort(); };
-export async function resumeAll() { for (const b of S.books) if (b.status === 'prep' || (b.status === 'working' && CFG.key)) enqueue(b.id); }
+export async function resumeAll() { for (const b of S.books) if (b.status === 'prep' || (b.status === 'working' && hasAI())) enqueue(b.id); }
