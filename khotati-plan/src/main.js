@@ -151,7 +151,7 @@ function weekStats(date) {
 }
 
 /* ---------- shell ---------- */
-let cur = iso(new Date()), tab = 'home', sheet = false, adkCat = 'sabah', qs = null;
+let gridT = 'wk', cur = iso(new Date()), tab = 'home', sheet = false, adkCat = 'sabah', qs = null;
 if (Capacitor.isNativePlatform()) document.documentElement.classList.add('native');
 document.body.innerHTML = `
 <header><div style="display:flex;align-items:center;gap:10px"><img src="logo.png" alt="" style="width:38px;height:38px;border-radius:10px"><div><b id="ttl">${S.set.who ? 'خطة ' + esc(S.set.who) : 'خطتي'}</b><small id="sub"></small></div></div><button id="gear" aria-label="إعدادات">⚙️</button></header>
@@ -165,6 +165,7 @@ document.body.innerHTML = `
  <button data-tab="content"><i>✍️</i>المحتوى</button>
  <button data-tab="cal"><i>📅</i>المفكرة</button>
  <button data-tab="plan"><i>🗓</i>الخطة</button>
+ <button data-tab="grid"><i>📋</i>الجدول</button>
 </nav>
 <div id="sheet" hidden></div><div id="toast"></div>`;
 const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('s'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('s'), 3500); };
@@ -460,6 +461,18 @@ ${D.batches.map((b, i) => { const x = S.batches[i] || {}; return `<div class="ca
 <div class="card sm">طريقة العمل: تفريغ آلي ← مراجعة على الصوت ← تقسيم وعناوين جانبية ← تخريج الآيات والأحاديث ← كتيب PDF.</div>`;
 }
 
+/* ---------- الخطة كجدول إكسل ---------- */
+function vGrid() {
+  const cell = v => esc(String(v == null ? '' : v)).replace(/\r?\n/g, '<br>');
+  const T = (heads, rows, cls = '') => `<div class="xl ${cls}"><table><thead><tr><th class="rn">#</th>${heads.map((h, i) => `<th>${cell(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr><td class="rn">${i + 1}</td>${r.map((c, j) => `<td${j === 0 ? ' class="c1"' : ''}>${cell(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const tabs = [['wk', '🗓 الأسبوع الثابت'], ['weeks', '📆 الأسابيع'], ['books', '📚 الكتب']];
+  let body = '';
+  if (gridT === 'wk') { const w = D.wk || {}; body = (w.rows || []).length ? T(['اليوم', ...(w.heads || []).slice(1)], w.rows) : '<div class="card sm">لسه مفيش خطة. ضيف خطتك الأول.</div>'; }
+  else if (gridT === 'weeks') body = D.weeks.length ? T(['الأسبوع', 'من', 'إلى', 'السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'التفريغ', 'المحتوى', 'الحالة'], D.weeks.map((w, i) => [w.n, w.frm, w.to, w.sat, w.sun, w.mon, w.tue, w.wed, w.thu, w.taf, w.content, S.weeks[i] || ''])) : '<div class="card sm">لسه مفيش خطة. ضيف خطتك الأول.</div>';
+  else body = D.books.length ? T(['اليوم', 'الفرع', 'الكتاب', 'المؤلف', 'الأسابيع', 'الهدف'], D.books.map(b => [b.day, b.branch, b.book, b.author, b.weeks, b.goal])) : '<div class="card sm">لسه مفيش كتب. ضيف كتبك الأول.</div>';
+  return `<div class="gt">${tabs.map(t => `<button data-gt="${t[0]}" class="${gridT === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>${body}<div class="card sm">اسحب الجدول يمين وشمال وفوق وتحت. الصف الأول والعمود الأول ثابتين.</div>`;
+}
+
 function nextTxt() {
   const now = new Date();
   for (let k = 0; k < 2; k++) {
@@ -753,7 +766,7 @@ async function locUpdate(force) {
 }
 function render() {
   const v = $('#view'), top = v.scrollTop;
-  v.innerHTML = { home: vHome, adhkar: vAdhkar, quran: vQuran, today: vToday, work: vWork, week: vWeek, books: vBooks, content: vContent, cal: vCal, plan: vPlan }[tab]();
+  v.innerHTML = { home: vHome, adhkar: vAdhkar, quran: vQuran, today: vToday, work: vWork, week: vWeek, books: vBooks, content: vContent, cal: vCal, plan: vPlan, grid: vGrid }[tab]();
   v.scrollTop = top; document.body.classList.toggle('lt', tab === 'home');
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   $('#sub').textContent = fmt(new Date()) + ' • ' + hij(new Date());
@@ -764,6 +777,7 @@ function render() {
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) return;
   if (workClick(t)) return;
+  if (t.dataset.gt) { gridT = t.dataset.gt; render(); return; }
   if (t.dataset.tab) { tab = t.dataset.tab; $('#view').scrollTop = 0; render(); return; }
   if (t.id === 'gear') { openSheet(); return; }
   if (t.dataset.nav !== undefined) { cur = t.dataset.nav === '0' ? iso(new Date()) : iso(addDays(parse(cur), +t.dataset.nav)); $('#view').scrollTop = 0; render(); return; }
