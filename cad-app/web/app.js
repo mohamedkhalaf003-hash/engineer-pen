@@ -524,16 +524,18 @@ async function libSheet() {
 }
 $('bLib').onclick = libSheet; $('oLib').onclick = libSheet; $('libClose').onclick = () => $('shLib').style.display = 'none';
 /* ---------- فتح ملف من خارج التطبيق (فتح بواسطة…) ---------- */
+const DBG = (m) => { try { const e = document.getElementById('dbgOpen'); if (e) e.textContent += new Date().toLocaleTimeString('en-GB') + ' ' + m + '\n'; } catch (x) { } };
 async function openUri(uri) {
+  DBG('openUri ' + String(uri).slice(-50));
   try {
     const Cp = window.Capacitor; let u8 = null;
     try { const r = await Cp.registerPlugin('Filesystem').readFile({ path: uri }); const s = atob(r.data); u8 = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i); } catch (e) { const rs = await fetch(Cp.convertFileSrc(uri)); u8 = new Uint8Array(await rs.arrayBuffer()); }
     let nm = ''; try { nm = decodeURIComponent(uri.split('?')[0].split('/').pop()).split(':').pop(); } catch (e) { }
     if (!/\.(dwg|dxf)$/i.test(nm)) nm = (nm.replace(/\.[^.]*$/, '') || 'drawing') + (u8[0] === 0x41 && u8[1] === 0x43 ? '.dwg' : '.dxf');
-    load(new File([u8], nm));
-  } catch (e) { toast('مقدرتش أفتح الملف: ' + (e.message || e), 5000); }
+    DBG('read ' + u8.length + ' bytes name=' + nm); load(new File([u8], nm));
+  } catch (e) { DBG('openUri ERR ' + (e && e.message || e)); try { const w = $('welcome'); if (w) w.style.display = ''; } catch (x) { } toast('مقدرتش أفتح الملف: ' + (e.message || e), 5000); }
 }
-(function () { const Cp = window.Capacitor; if (!(Cp && Cp.isNativePlatform && Cp.isNativePlatform())) return; try { const CO = Cp.registerPlugin('CadOpen'); let busy = 0; const chk = async (tries) => { if (busy) return; busy = 1; try { const r = await CO.getPending(); if (r && r.path) { try { window.KBOOT && window.KBOOT.hide && window.KBOOT.hide(); } catch (e) { } await openUri('file://' + r.path); } else if (r && r.error) toast('مقدرتش أقرا الملف: ' + r.error, 6000); else if (r && r.dbg && /VIEW|SEND/.test(r.dbg)) toast('وصل طلب فتح بس من غير ملف: ' + r.dbg, 9000); } catch (e) { if (tries > 0) { busy = 0; setTimeout(() => chk(tries - 1), 500); return; } toast('خطأ في الفتح السريع: ' + (e && e.message || e), 7000); } busy = 0; }; chk(4); window.addEventListener('cadopen', () => chk(2)); document.addEventListener('visibilitychange', () => { if (!document.hidden) chk(1); }); } catch (e) { } })();
+(function () { const Cp = window.Capacitor; if (!(Cp && Cp.isNativePlatform && Cp.isNativePlatform())) return; try { const CO = Cp.registerPlugin('CadOpen'); let busy = 0; const chk = async (tries) => { if (busy) return; busy = 1; try { const r = await CO.getPending(); DBG('getPending ' + JSON.stringify(r).slice(0, 220)); if (r && r.path) { try { window.KBOOT && window.KBOOT.hide && window.KBOOT.hide(); } catch (e) { } try { const w = $('welcome'); if (w) w.style.display = 'none'; } catch (e) { } await openUri('file://' + r.path); } else if (r && r.error) toast('مقدرتش أقرا الملف: ' + r.error, 6000); else if (r && r.dbg && /VIEW|SEND/.test(r.dbg)) toast('وصل طلب فتح بس من غير ملف: ' + r.dbg, 9000); } catch (e) { DBG('chk ERR ' + (e && e.message || e)); if (tries > 0) { busy = 0; setTimeout(() => chk(tries - 1), 500); return; } toast('خطأ في الفتح السريع: ' + (e && e.message || e), 7000); } busy = 0; }; chk(4); window.addEventListener('cadopen', () => chk(2)); document.addEventListener('visibilitychange', () => { if (!document.hidden) chk(1); }); } catch (e) { } })();
 (function () { const Cp = window.Capacitor; if (!(Cp && Cp.isNativePlatform && Cp.isNativePlatform())) return; try { const A = Cp.registerPlugin('App'); A.addListener('appUrlOpen', e => e && e.url && openUri(e.url)); A.getLaunchUrl().then(r => { if (r && r.url) openUri(r.url); }).catch(() => { }); } catch (e) { } })();
 $('bSnap').onclick = e => { S.snap = !S.snap; e.currentTarget.classList.toggle('on', S.snap); };
 $('bOrtho').onclick = e => { S.ortho = !S.ortho; e.currentTarget.classList.toggle('on', S.ortho); };
