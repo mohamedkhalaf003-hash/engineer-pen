@@ -7,7 +7,8 @@ import { Share } from '@capacitor/share';
 import { S, CFG, CFG0, saveCfg, $, esc, uid, NATIVE, toast, wc, tx, dbAll, dbDel, save, putFile, trPut, trGet, pgPut, inkGet, inkPut, bookById, isDone, nodeWords, treeOf, sumWords, walk, getNode, loadTrees, peopleIndex, parseMd, toMd, toHtml, fmtT, BS, authorsOf } from './core.js';
 import { ndHtml, nodeSheet, toggleOpen, toggleCg } from './tree.js';
 import { isImg, extOf, extractText } from './parse.js';
-import { hooks, enqueue, stopRun, resumeAll, findBook } from './engine.js';
+import { hooks, enqueue, stopRun, resumeAll, findBook, openPdf } from './engine.js';
+async function pdfToText(f) { const doc = await openPdf(f); let s = ''; for (let n = 1; n <= Math.min(doc.numPages, 60) && s.length < 6000; n++) { const tc = await (await doc.getPage(n)).getTextContent(); s += tc.items.map(i => i.str + (i.hasEOL ? '\n' : ' ')).join('') + '\n'; } try { doc.destroy(); } catch (e) { } return s; }
 import { openReader, openPair, renderCollect, inkOf } from './reader.js';
 
 const newBook = (title, fmt) => ({ id: uid(), title, kind: 'fikr', t: Date.now(), status: 'prep', fmt, np: 0, words: 0, chunks: [], hl: {}, open: [], cg: [], v2: 1, rd: 0, wc: [] });
@@ -116,7 +117,7 @@ const app = $('#app');
 app.addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'cbk') { S.cs.file = t.files[0] || null; t.value = ''; render(); }
-  else if (t.id === 'csm') { const f = t.files[0]; t.value = ''; if (f && extOf(f.name) === 'pdf') toast('النموذج لازم يكون Word أو نص أو epub — حوّل الـPDF الأول'); else if (f) { try { const tx = (await extractText(f)); S.cs.smp = { name: f.name, text: String(typeof tx === 'string' ? tx : (tx && tx.text) || '').slice(0, 6000) }; S.cs.of = 'smp'; render(); } catch (er) { toast('مقدرتش أقرا النموذج'); } } }
+  else if (t.id === 'csm') { const f = t.files[0]; t.value = ''; if (f) { try { const tx = extOf(f.name) === 'pdf' ? await pdfToText(f) : (await extractText(f)); if (extOf(f.name) === 'pdf' && String(tx).replace(/\s/g, '').length < 40) { toast('الـPDF ده صور من غير نص — مش هقدر أقرا منه النموذج'); return; } S.cs.smp = { name: f.name, text: String(typeof tx === 'string' ? tx : (tx && tx.text) || '').slice(0, 6000) }; S.cs.of = 'smp'; render(); } catch (er) { toast('مقدرتش أقرا النموذج'); } } }
   else if (t.id === 'crt') S.cs.ratio = Math.max(5, Math.min(80, +t.value || 25));
   else if (t.id === 'cof') { S.cs.of = t.value; if (t.value === 'smp' && !S.cs.smp) toast('ارفع ملف النموذج من الزرار اللي تحته'); }
   else if (t.id === 'fb') { const f = [...t.files]; t.value = ''; if (f.length) await ingest(f); }
