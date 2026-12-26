@@ -262,3 +262,25 @@ setTimeout(async () => {
     }, toast);
   } catch (e) { }
 }, 3000);
+
+/* ---- دخول بحساب Claude بضغطة واحدة (لابتوب) ---- */
+setTimeout(() => {
+  const K = window.kutubiCLI; if (!K || CFG.key || CFG.cli || localStorage.getItem('kb:nologin')) return;
+  const o = document.createElement('div');
+  o.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(10,14,25,.92);display:flex;align-items:center;justify-content:center;padding:20px;direction:rtl;font-family:inherit';
+  o.innerHTML = '<div style="background:#fff;color:#111;border-radius:16px;padding:26px;max-width:380px;width:100%;text-align:center"><div style="font-size:22px;font-weight:700;margin-bottom:8px">أهلاً في كتبي</div><div id="lgm" style="font-size:15px;line-height:1.7;margin-bottom:16px">سجّل دخول بحساب Claude بتاعك مرة واحدة والتلخيص يشتغل — من غير مفاتيح.</div><button id="lgb" style="width:100%;padding:14px;font-size:17px;font-weight:700;border:0;border-radius:12px;background:#d97757;color:#fff;cursor:pointer">🔗 دخول بحساب Claude</button><div id="lgs" style="margin-top:12px;font-size:13px;color:#666;cursor:pointer">لاحقاً</div></div>';
+  document.body.appendChild(o);
+  const m = o.querySelector('#lgm'), b = o.querySelector('#lgb');
+  o.querySelector('#lgs').onclick = () => { localStorage.setItem('kb:nologin', '1'); o.remove(); };
+  b.onclick = async () => {
+    b.disabled = true; b.style.opacity = .6;
+    try {
+      m.textContent = 'بشوف Claude Code…'; let c = await K.check();
+      if (!c.ok) { m.textContent = 'بسطّب Claude Code (دقيقة أو اتنين، استنى)…'; await K.install(); c = await K.check(); if (!c.ok) throw new Error('التسطيب ما نجحش. ثبّته من claude.ai/download وافتح كتبي تاني'); }
+      m.textContent = 'اتفتح المتصفح — سجّل بإيميل Claude بتاعك ورجّع هنا…'; await K.login();
+      m.textContent = 'بتأكد إن الدخول اشتغل…'; const r = await K.run({ prompt: 'رد بكلمة: تمام', model: '' });
+      if (!r.ok) throw new Error(r.msg || 'الدخول ما اكتملش');
+      CFG.cli = true; saveCfg(); m.textContent = '✅ تمام! جاهز — حط الكتاب وابدأ'; b.style.display = 'none'; setTimeout(() => o.remove(), 1800);
+    } catch (e) { m.textContent = '⚠️ ' + (e.message || e); b.disabled = false; b.style.opacity = 1; b.textContent = '🔁 جرّب تاني'; }
+  };
+}, 4500);
