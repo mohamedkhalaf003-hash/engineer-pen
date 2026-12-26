@@ -25,6 +25,10 @@ jobs:
       - run: npm install
       - run: npx cap add android
       - run: python3 patch_manifest.py
+      - name: Native open-with plugin
+        run: |
+          mkdir -p android/app/src/main/java/com/mohamed/cadmobile
+          cp android-extra/*.java android/app/src/main/java/com/mohamed/cadmobile/
       - name: Icons and version
         run: |
           echo '{"v":${{ github.run_number }}}' > www/version.json

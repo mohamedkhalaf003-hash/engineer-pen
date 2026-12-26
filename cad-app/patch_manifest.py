@@ -15,6 +15,8 @@ if 'cadmobile-open' not in s:
         f += '            </intent-filter>\n'
     f += '            <intent-filter>\n                <action android:name="android.intent.action.SEND" />\n                <category android:name="android.intent.category.DEFAULT" />\n'
     f += ''.join('                <data android:mimeType="%s" />\n' % m for m in mimes) + '            </intent-filter>\n'
+    for sch in ('content', 'file'):
+        f += '            <intent-filter>\n                <action android:name="android.intent.action.VIEW" />\n                <category android:name="android.intent.category.DEFAULT" />\n                <data android:scheme="%s" />\n                <data android:mimeType="*/*" />\n            </intent-filter>\n' % sch
     # قبل نهاية أول activity (MainActivity)
     i = s.index('</activity>')
     s = s[:i] + f + '        ' + s[i:]

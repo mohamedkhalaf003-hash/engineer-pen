@@ -533,6 +533,7 @@ async function openUri(uri) {
     load(new File([u8], nm));
   } catch (e) { toast('مقدرتش أفتح الملف: ' + (e.message || e), 5000); }
 }
+(function () { const Cp = window.Capacitor; if (!(Cp && Cp.isNativePlatform && Cp.isNativePlatform())) return; try { const CO = Cp.registerPlugin('CadOpen'); let busy = 0; const chk = async () => { if (busy) return; busy = 1; try { const r = await CO.getPending(); if (r && r.path) { try { window.KBOOT && window.KBOOT.hide && window.KBOOT.hide(); } catch (e) { } await openUri('file://' + r.path); } else if (r && r.error) toast('مقدرتش أقرا الملف: ' + r.error, 5000); } catch (e) { } busy = 0; }; chk(); window.addEventListener('cadopen', chk); document.addEventListener('visibilitychange', () => { if (!document.hidden) chk(); }); } catch (e) { } })();
 (function () { const Cp = window.Capacitor; if (!(Cp && Cp.isNativePlatform && Cp.isNativePlatform())) return; try { const A = Cp.registerPlugin('App'); A.addListener('appUrlOpen', e => e && e.url && openUri(e.url)); A.getLaunchUrl().then(r => { if (r && r.url) openUri(r.url); }).catch(() => { }); } catch (e) { } })();
 $('bSnap').onclick = e => { S.snap = !S.snap; e.currentTarget.classList.toggle('on', S.snap); };
 $('bOrtho').onclick = e => { S.ortho = !S.ortho; e.currentTarget.classList.toggle('on', S.ortho); };
