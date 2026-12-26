@@ -19,13 +19,16 @@ import java.io.InputStream;
 public class CadOpenPlugin extends Plugin {
     static volatile Uri pending = null;
     static volatile String err = null;
+    static volatile String last = "";
 
     static void stash(Intent it) {
         if (it == null) return;
         try {
             String a = it.getAction(); Uri u = null;
+            last = a + " | " + it.getData() + " | " + it.getType() + " | clip=" + (it.getClipData() != null);
             if (Intent.ACTION_VIEW.equals(a) || Intent.ACTION_EDIT.equals(a)) u = it.getData();
             else if (Intent.ACTION_SEND.equals(a)) { Object o = it.getParcelableExtra(Intent.EXTRA_STREAM); if (o instanceof Uri) u = (Uri) o; }
+            if (u == null && it.getClipData() != null && it.getClipData().getItemCount() > 0 && !Intent.ACTION_MAIN.equals(a)) u = it.getClipData().getItemAt(0).getUri();
             if (u != null) { pending = u; it.setData(null); it.setAction(Intent.ACTION_MAIN); }
         } catch (Throwable e) { err = String.valueOf(e); }
     }
@@ -34,7 +37,7 @@ public class CadOpenPlugin extends Plugin {
     public void getPending(PluginCall call) {
         JSObject r = new JSObject();
         Uri u = pending; pending = null;
-        if (u == null) { call.resolve(r); return; }
+        if (u == null) { r.put("dbg", last + (err != null ? " ERR " + err : "")); call.resolve(r); return; }
         new Thread(() -> {
             JSObject o = new JSObject();
             try {
