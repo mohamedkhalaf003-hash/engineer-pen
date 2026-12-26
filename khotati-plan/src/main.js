@@ -7,7 +7,10 @@ import { hifzOpen } from './hifz.js';
 import { openIslam, tafsirOpen, listenOpen } from './islam.js';
 import { TJ, rulesOf, lineRules, pageRules } from './tajweed.js';
 import { Browser } from '@capacitor/browser';
-import DATA0 from './data.json';
+import DATA_FULL from './data.json';
+import { isOwner } from '../../common/owner.js';
+const OWN = isOwner('khotati', 'khotati_v1');
+const DATA0 = OWN ? DATA_FULL : { books: [], series: [], rules: [], weeks: [], batches: [], meta: { start: '', end: '', rs: '', re: '' }, plan: Array.from({ length: 7 }, () => ({})), wk: { heads: [], rows: [] }, hourly: [], fri: '', na: Array.from({ length: 7 }, () => ({})) };
 import { CITIES, times as ptimes } from './prayer.js';
 import { parseWorkbook, parseSpan } from './xl.js';
 import * as pdfjs from 'pdfjs-dist/build/pdf.min.mjs';
@@ -391,7 +394,7 @@ function vToday() {
 <div class="dn"><button data-nav="-1">‹</button><div><b>${DAYS[di]}</b><small>${fmt(d)}${isToday ? ' • اليوم' : ''}</small></div><button data-nav="1">›</button></div>
 ${isToday ? '' : '<button class="tdy" data-nav="0">العودة لليوم</button>'}
 ${notifBanner()}${syncBanner()}
-<div class="ban"><img src="hero.jpg" alt=""><div class="ov"><div class="dl"><b>${hij(d)}</b><span>${fmt(d)} ${d.getFullYear()} م</span></div><div class="nx" id="nx">${isToday ? nextTxt() : ''}</div></div></div>
+<div class="ban"><img src="${OWN ? 'hero.jpg' : 'logo.png'}" alt=""><div class="ov"><div class="dl"><b>${hij(d)}</b><span>${fmt(d)} ${d.getFullYear()} م</span></div><div class="nx" id="nx">${isToday ? nextTxt() : ''}</div></div></div>
 <div class="card pr"><div class="pg">${prayers(d).map(x => `<div class="${x[0] === 'الشروق' ? 'sr' : ''}"><small>${x[0]}</small><b>${hm(x[1])}</b></div>`).join('')}</div><small class="pc">📍 ${place()[0]}</small></div>
 <div class="card hero"><div class="ring ${rcls(pct)}" style="--p:${pct}"><span>${pct}%</span></div>
  <div><b>إنجاز اليوم</b><div class="sm">${rate(pct)}</div><div class="sm">8:30 ص — مراجعة إنجاز أمس: <b>${yp}%</b></div></div></div>
@@ -546,7 +549,7 @@ function vHome() {
   for (let k = 0; k < 7; k++) { const x = addDays(sat, k); wk.push(`<button class="wd${iso(x) === t ? ' on' : ''}" data-go="${iso(x)}"><small>${['سبت', 'أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'][k]}</small><b>${x.getDate()}</b></button>`); }
   const now = d.getHours() * 60 + d.getMinutes(), rows = daySched(d).filter(r => r.to > now).slice(0, 4);
   return `
-<div class="cov"><img src="hero.jpg" alt=""><div class="cvt"><b>${DAYS[di]}</b><span>${d.getDate()} ${MONTHS_AR[d.getMonth()]} ${d.getFullYear()} م</span><span class="hj">${hij(d)}</span><div class="nx" id="nx">${nextTxt()}</div></div></div>
+<div class="cov"><img src="${OWN ? 'hero.jpg' : 'logo.png'}" alt=""><div class="cvt"><b>${DAYS[di]}</b><span>${d.getDate()} ${MONTHS_AR[d.getMonth()]} ${d.getFullYear()} م</span><span class="hj">${hij(d)}</span><div class="nx" id="nx">${nextTxt()}</div></div></div>
 <div class="lcb" id="lcb">${locHtml()}</div>
 <div class="card smt" id="smt">${smartHtml()}</div>
 <div class="wkb">${wk.join('')}</div>

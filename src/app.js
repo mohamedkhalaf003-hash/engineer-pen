@@ -1,5 +1,7 @@
 import { AF } from './afinit.js';
-import HERO from './hero.js';
+import HERO0 from './hero.js';
+import { isOwner as _own } from '../common/owner.js';
+const HERO = _own('pen') ? HERO0 : 'icon-192.png';
 import { curDhikr } from './dhikr.js';
 import { initSync } from './sync.js';
 import { initMirror } from './mirror.js';

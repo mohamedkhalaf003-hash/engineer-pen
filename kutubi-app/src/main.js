@@ -1,4 +1,6 @@
 import DHK from './dhikr100.json';
+import { isOwner } from '../../common/owner.js';
+const OWN = isOwner('kutubi');
 import { appFolder } from '../../common/appfolder.js';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
@@ -18,7 +20,7 @@ const doneN = b => b.chunks.filter(isDone).length;
 
 /* ---------- الواجهة ---------- */
 let dk = Math.floor(Math.random() * DHK.length);
-const banner = () => `<div class="dkb"><img src="hero.jpg" alt=""><div class="dx"><div class="dd">${new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' })}</div><div class="dz" id="dz">${esc(DHK[dk].t)}</div><div class="ds" id="ds">${esc(DHK[dk].s)}</div><div class="dka"><button data-dkp="1">›</button><button data-dkn="1">‹</button><button data-dkc="1">📋 نسخ</button></div></div></div>`;
+const banner = () => `<div class="dkb"><img src="${OWN ? 'hero.jpg' : "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 3'%3E%3Cdefs%3E%3ClinearGradient id='g'%3E%3Cstop stop-color='%23123c3a'/%3E%3Cstop offset='1' stop-color='%23071c24'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='8' height='3' fill='url(%23g)'/%3E%3C/svg%3E"}" alt=""><div class="dx"><div class="dd">${new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' })}</div><div class="dz" id="dz">${esc(DHK[dk].t)}</div><div class="ds" id="ds">${esc(DHK[dk].s)}</div><div class="dka"><button data-dkp="1">›</button><button data-dkn="1">‹</button><button data-dkc="1">📋 نسخ</button></div></div></div>`;
 const dkH = [dk]; let dkp = 0, dkTm = 0;
 const dkGo = d => { if (d < 0) { if (dkp > 0) { dkp--; dk = dkH[dkp]; } } else if (dkp < dkH.length - 1) { dkp++; dk = dkH[dkp]; } else { dk = (dk + 1) % DHK.length; dkH.push(dk); dkp = dkH.length - 1; if (dkH.length > 300) { dkH.shift(); dkp--; } } };
 function dkShow(d) { const z = $('#dz'); if (!z) return; dkGo(d); z.style.opacity = 0; setTimeout(() => { z.textContent = DHK[dk].t; z.style.fontSize = DHK[dk].t.length > 120 ? '15px' : ''; $('#ds').textContent = DHK[dk].s; z.style.opacity = 1; }, 250); }

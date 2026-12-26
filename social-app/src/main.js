@@ -6,12 +6,15 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&am
 const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-3);
 const toast = m => { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 3500); };
 if (/Capacitor|Android/i.test(navigator.userAgent) && window.Capacitor) document.documentElement.classList.add('native');
+import { isOwner } from '../../common/owner.js';
+const OWN = isOwner('manshurati', 'ms:data');
+const WHO = OWN ? 'المهندس محمد خلف' : 'صاحب التطبيق';
 const CONST0 = `١) أنا المسؤول عن كل فكرة ورأي في المنشور. الكاتب ينفّذ اللي أطلبه بصياغتي أنا، وما يضيفش حجج ولا آراء ولا معلومات من عنده.
 ٢) يتسلّم نص المنشور الجاهز للنسخ فقط، من أول سطر، بدون تعريفات ولا ملاحظات جانبية ولا تعليق حواليه.
 ٣) الجزء الرأي يعبّر عن رأيي أنا. والجزء المعلوماتي (آية، حديث، رقم، تاريخ، كود) لازم يكون موثّق وصحيح، وأي معلومة مش متأكد منها تتعلّم بـ[للتأكد].
 ٤) لغة بسيطة وواضحة، وجمل قصيرة، من غير حشو.`;
 const SEC0 = [['✍️', 'منشور رأي'], ['📚', 'منشور معلومة'], ['🕌', 'منشور ديني'], ['🏗️', 'منشور هندسي'], ['📖', 'قصة وتجربة']];
-let S = { sections: SEC0.map(([ic, n]) => ({ id: uid(), ic, n, prompt: '' })), cons: CONST0, posts: [], key: '', model: 'claude-sonnet-5-5' };
+let S = { sections: SEC0.map(([ic, n]) => ({ id: uid(), ic, n, prompt: '' })), cons: OWN ? CONST0 : '', posts: [], key: '', model: 'claude-sonnet-5-5' };
 try { const d = JSON.parse(localStorage.getItem('ms:data') || 'null'); if (d && d.sections) S = Object.assign(S, d); } catch (e) { }
 const mig = () => S.sections.forEach(x => { if (x.prompt == null) { x.prompt = [x.method, x.work && ('طريقة الشغل:\n' + x.work), x.ex && ('نماذج من كتابتي:\n' + x.ex)].filter(Boolean).join('\n\n'); x.method = x.work = x.ex = ''; } }); mig();
 const numOf = (sid, p) => S.posts.filter(q => q.sid === sid).sort((a, b) => a.t - b.t).findIndex(q => q.id === p.id) + 1;
@@ -91,7 +94,7 @@ function bind() {
   }
 }
 function sysPrompt(s) {
-  return `أنت كاتب منشورات سوشيال ميديا بتكتب باسم المهندس محمد خلف وبصوته. هو المسؤول عن كل فكرة ورأي، وإنت منفّذ بتصيغ اللي هو عاوزه بس.
+  return `أنت كاتب منشورات سوشيال ميديا بتكتب باسم ${WHO} وبصوته. هو المسؤول عن كل فكرة ورأي، وإنت منفّذ بتصيغ اللي هو عاوزه بس.
 
 ## الدستور (التزم به حرفيًا، وله الأولوية على أي حاجة تانية)
 ${S.cons.trim() || '(لا يوجد)'}
