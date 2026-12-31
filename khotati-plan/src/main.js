@@ -1186,6 +1186,9 @@ if (DESK()) { try { DESK().onFired(m => { toast(m); if (/^﷽/.test(m)) playSal(
 else if (!Capacitor.isNativePlatform()) { setInterval(webTick, 15000); webTick(); }
 setInterval(() => { const n = $('#nx'); if (n && tab === 'today' && cur === iso(new Date())) n.innerHTML = nextTxt(); }, 30000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { try { persist(); } catch (e) { } } });
+/* إغلاق الإعدادات بزر Esc أو بالضغط على الخلفية */
+document.addEventListener('keydown', e => { const sh = $('#sheet'); if (e.key === 'Escape' && sh && !sh.hidden) sh.hidden = true; });
+{ const sh = $('#sheet'); if (sh) sh.addEventListener('click', e => { if (e.target === sh) sh.hidden = true; }); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); sched(); syncNow(); locUpdate(); } });
 addEventListener('pagehide', () => { try { persist(); } catch (e) { } });
 addEventListener('offline', () => toast('📴 مفيش إنترنت — خطتي شغالة عادي وبياناتك محفوظة على الجهاز'));

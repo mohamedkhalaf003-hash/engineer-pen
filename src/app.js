@@ -23,7 +23,11 @@ let uid = 0;
 
 /* ---------- IndexedDB autosave ---------- */
 const idb = () => new Promise((res, rej) => { const r = indexedDB.open('engpen', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-async function kvSet(k, v) { try { const db = await idb(); db.transaction('kv', 'readwrite').objectStore('kv').put(v, k); } catch (e) { } }
+let kvWarnT = 0;
+async function kvSet(k, v) {
+  try { const db = await idb(); await new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = t.onabort = () => rej(t.error); }); }
+  catch (e) { if (Date.now() - kvWarnT > 60000) { kvWarnT = Date.now(); try { toast('⚠️ تعذّر الحفظ التلقائي (التخزين ممتلئ؟) — احفظ PDF دلوقتي عشان شغلك ما يضيعش'); } catch (x) { } } }
+}
 async function kvGet(k) { try { const db = await idb(); return await new Promise(r => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }); } catch (e) { return null; } }
 let DIRTY = false, READY = false, PJ = null;
 const snap = () => ({ orient: S.orient, panes: S.panes.filter(p => !p.mirror).map(p => ({ kind: p.kind, name: p.name, proj: p.proj || null, bytes: p.bytes || null, zoom: p.zoom, pages: p.pages.map(g => ({ w: g.w, h: g.h, strokes: g.strokes, mt: g.mt })) })) });
@@ -557,6 +561,7 @@ document.addEventListener('keydown', e => {
   else if (c && e.code === 'KeyS') { e.preventDefault(); savePane(false); }
   else if (c && e.code === 'KeyO') { e.preventDefault(); fileIn.click(); }
   else if (e.key === 'Delete' && S.sel && S.sel.g.strokes.includes(S.sel.s)) itemAct('itdel');
+  else if (e.key === 'Escape' && S.sel) { const g = S.sel.g; S.sel = null; redrawInk(g); }
 });
 
 /* ---------- Restore ---------- */
